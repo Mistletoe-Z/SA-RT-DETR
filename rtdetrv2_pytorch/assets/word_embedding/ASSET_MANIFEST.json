@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "encoder_name": "RemoteCLIP ViT-B/32",
+  "open_clip_model_name": "ViT-B-32",
+  "embedding_shape": [31, 512],
+  "dtype": "float32",
+  "normalized": true,
+  "aggregation": "L2_normalize(0.35 * name_centroid + 0.65 * visual_centroid)",
+  "prototype_sha256": "14204b8cf16e8ab9aaffea240e4267ad2bc0bdb7fb03602702eb159539855b2a",
+  "prompt_sha256": "497faaac9b28f7e182882702e32d108f9990bffa56e76c1b663ce7b2be2a3ac7",
+  "readme_sha256": "2f61cd0e6ccd67e01f9695778a566188f513aab8eb8c4b10375b00538a07c0a0",
+  "remoteclip_source_checkpoint_sha256": null,
+  "tokenizer_version": null,
+  "provenance_note": "The supplied offline assets do not record the source RemoteCLIP checkpoint SHA256 or tokenizer package version. Detection training does not load RemoteCLIP, but these two fields must be supplied before a strict reproducibility claim."
+}

@@ -1,0 +1,52 @@
+__include__: [
+  '../sa_expert_adapt_expand/base.yml',
+  '../../dataset/sa_expert_x_aug_v1_detection.yml',
+]
+
+task: x_semantic_refinement
+model: SAExpertAdaptRTDETR
+criterion: SAExpertAdaptCriterion
+tuning: ./output/sa_v2_shared_backbone_expert_alignment_expand/best.pth
+epoches: 40
+checkpoint_freq: 4
+seed: 3407
+use_amp: True
+use_ema: True
+clip_max_norm: 0.1
+selection_score_threshold: 0.60
+selection_iou_threshold: 0.50
+selection_global_fdr_tolerance: 0.005
+selection_plane_recall_tolerance: 0.002
+selection_plane_fdr_tolerance: 0.002
+semantic_focus_class_ids: [7, 21, 22, 29]
+semantic_gate_stop: 0.495
+semantic_residual_ratio_stop: 1.0
+semantic_plane_recall_stop_tolerance: 0.02
+semantic_plane_fdr_stop_tolerance: 0.02
+semantic_instability_patience: 3
+
+SAExpertAdaptRTDETR:
+  fixed_expert: x
+
+SAExpertAdaptCriterion:
+  expert_name: x
+
+lr_scheduler:
+  type: MultiStepLR
+  milestones: [22, 32]
+  gamma: 0.2
+
+lr_warmup_scheduler:
+  type: LinearWarmup
+  warmup_duration: 1000
+
+output_dir: ./output/sa_x_word_embedding_control_seed3407
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.x)(?!.*(?:norm|bn)).*$', lr: 0.000005, name: x_main}
+    - {params: '^(?=.*experts\.x)(?=.*(?:norm|bn)).*$', lr: 0.000005, weight_decay: 0., name: x_norm}
+  lr: 0.000005
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001

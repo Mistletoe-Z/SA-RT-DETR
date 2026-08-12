@@ -95,6 +95,17 @@ def _write_run_metadata(args, cfg):
                 ),
             }
     config_path = Path(args.config)
+    semantic_assets = {}
+    model_cfg = cfg.yaml_cfg.get("SAExpertAdaptRTDETR", {})
+    x_decoder = model_cfg.get("x_decoder", {})
+    for key in ("semantic_prototype_path", "semantic_class_names_path"):
+        value = x_decoder.get(key)
+        if value:
+            asset_path = Path(value)
+            semantic_assets[key] = {
+                "path": str(asset_path.resolve()),
+                "sha256": _sha256(asset_path) if asset_path.is_file() else None,
+            }
     provenance = {
         "stage": output_dir.name,
         "config": str(config_path.resolve()),
@@ -102,6 +113,7 @@ def _write_run_metadata(args, cfg):
         "resolved_config_sha256": _sha256(resolved_path),
         "initialized_from": cfg.resume or cfg.tuning,
         "datasets": datasets,
+        "semantic_assets": semantic_assets,
     }
     with (
         output_dir / "checkpoint_provenance.json"

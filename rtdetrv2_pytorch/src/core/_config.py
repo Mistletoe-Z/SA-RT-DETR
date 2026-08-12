@@ -74,6 +74,10 @@ class BaseConfig(object):
         self.selection_iou_threshold :float = 0.5
         self.selection_min_competition_recall :float = 0.82
         self.selection_max_competition_fdr :float = 0.20
+        self.selection_global_fdr_tolerance :float = 0.005
+        self.selection_plane_recall_tolerance :float = 0.002
+        self.selection_plane_fdr_tolerance :float = 0.002
+        self.semantic_focus_class_ids :list = [7, 21, 22, 29]
         self.output_dir :str = None
         self.summary_dir :str = None
         self.device : str = ''
