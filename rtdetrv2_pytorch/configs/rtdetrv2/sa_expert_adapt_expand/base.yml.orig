@@ -1,0 +1,73 @@
+# Isolated expert recovery. Original SA model/criterion/solver remain untouched.
+__include__: [
+  '../../runtime.yml',
+  '../include/dataloader.yml',
+  '../include/optimizer.yml',
+  '../include/rtdetrv2_r50vd.yml',
+]
+
+task: expert_adaptation
+model: SAExpertAdaptRTDETR
+criterion: SAExpertAdaptCriterion
+postprocessor: RTDETRPostProcessor
+
+# The M stage starts here; the X stage explicitly overrides this with M best.
+tuning: /mnt/sda/tzb/SA-RT-DETRv2/sa_rtdetrv2_r50vd_xlm_init_expand.pth
+checkpoint_freq: 5
+find_unused_parameters: False
+sync_bn: False
+selection_score_threshold: 0.60
+selection_iou_threshold: 0.50
+
+# Keep the exact assembled interfaces but expose only the selected expert.
+SAExpertAdaptRTDETR:
+  backbone: PResNet
+  sa_router:
+    type: SARouter
+    in_channels: 2048
+    num_routes: 3
+    gamma: 1.0
+  x_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 384
+    dim_feedforward: 2048
+    expansion: 1.0
+  x_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [384, 384, 384]
+    hidden_dim: 384
+    num_layers: 6
+  l_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 256
+    expansion: 1.0
+  l_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [256, 256, 256]
+    hidden_dim: 256
+    num_layers: 6
+  m_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 256
+    expansion: 0.5
+  m_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [256, 256, 256]
+    hidden_dim: 256
+    num_layers: 6
+    eval_idx: 2
+
+SAExpertAdaptCriterion:
+  detection_criterion: RTDETRCriterionv2
+
+# The specialised YAML selects exactly one trainable expert parameter group.
+optimizer:
+  type: AdamW
+  params: []
+  lr: 0.00001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+

@@ -4,6 +4,7 @@
 from .dataset import *
 from .transforms import *
 from .dataloader import *
+from .sa_sampler import *
 
 from ._misc import convert_to_tv_tensor
 

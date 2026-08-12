@@ -1,0 +1,216 @@
+"""Shared-R50, situation-aware routed RT-DETRv2 model."""
+
+import torch
+import torch.nn as nn
+
+from ...core import register
+from .rtdetr_expert import RTDETRExpert
+
+__all__ = ["SARoutedRTDETR"]
+
+
+@register()
+class SARoutedRTDETR(nn.Module):
+    """Route each image to X, L, or M while sharing one PResNet-50."""
+
+    __inject__ = [
+        "backbone",
+        "sa_router",
+        "x_encoder",
+        "x_decoder",
+        "l_encoder",
+        "l_decoder",
+        "m_encoder",
+        "m_decoder",
+    ]
+    route_names = ("x", "l", "m")
+
+    def __init__(
+        self,
+        backbone,
+        sa_router,
+        x_encoder,
+        x_decoder,
+        l_encoder,
+        l_decoder,
+        m_encoder,
+        m_decoder,
+        freeze_backbone=False,
+        freeze_sa_router=False,
+        freeze_experts=False,
+        router_only=False,
+        training_route_mode="oracle",
+        predicted_route_probability=0.0,
+    ):
+        super().__init__()
+        self.backbone = backbone
+        self.sa_router = sa_router
+        self.experts = nn.ModuleDict({
+            "x": RTDETRExpert(x_encoder, x_decoder),
+            "l": RTDETRExpert(l_encoder, l_decoder),
+            "m": RTDETRExpert(m_encoder, m_decoder),
+        })
+        valid_modes = {
+            "router_only",
+            "oracle",
+            "soft_sample",
+            "predicted",
+            "mixed",
+        }
+        if training_route_mode not in valid_modes:
+            raise ValueError(
+                f"Unsupported training_route_mode={training_route_mode!r}"
+            )
+        if not 0.0 <= float(predicted_route_probability) <= 1.0:
+            raise ValueError("predicted_route_probability must be in [0, 1]")
+        self.training_route_mode = (
+            "router_only" if router_only else training_route_mode
+        )
+        self.router_only = self.training_route_mode == "router_only"
+        self.predicted_route_probability = float(
+            predicted_route_probability
+        )
+        self._set_trainable(self.backbone, not freeze_backbone)
+        self._set_trainable(self.sa_router, not freeze_sa_router)
+        self._set_trainable(self.experts, not freeze_experts)
+
+
+    def _set_trainable(self, module, trainable):
+        for parameter in module.parameters():
+            parameter.requires_grad = trainable
+
+    @staticmethod
+    def _target_routes(targets, device):
+        if targets is None:
+            raise ValueError("Training SARoutedRTDETR requires targets")
+        missing = [i for i, target in enumerate(targets) if "sa_label" not in target]
+        if missing:
+            raise KeyError(f"targets missing sa_label at batch indices {missing}")
+        routes = torch.stack([
+            torch.as_tensor(target["sa_label"], device=device).reshape(())
+            for target in targets
+        ]).long()
+        if ((routes < 0) | (routes > 2)).any():
+            raise ValueError(f"sa_label must be in [0, 2], got {routes.tolist()}")
+        return routes
+
+    @staticmethod
+    def _soft_targets(targets, device):
+        if targets is None:
+            raise ValueError("Soft SA routing requires targets")
+        missing = [
+            index
+            for index, target in enumerate(targets)
+            if "sa_soft_label" not in target
+        ]
+        if missing:
+            raise KeyError(
+                f"targets missing sa_soft_label at batch indices {missing}"
+            )
+        probabilities = torch.stack([
+            torch.as_tensor(
+                target["sa_soft_label"], device=device, dtype=torch.float32
+            ).reshape(3)
+            for target in targets
+        ])
+        if (probabilities < 0).any() or not torch.allclose(
+            probabilities.sum(dim=1),
+            torch.ones(len(targets), device=device),
+            atol=1e-6,
+        ):
+            raise ValueError("Invalid sa_soft_label probabilities")
+        return probabilities
+
+    def _training_routes(self, targets, sa_result, device):
+        mode = self.training_route_mode
+        predicted = sa_result["route_ids"]
+        if mode == "router_only":
+            return predicted
+        if mode == "oracle":
+            return self._target_routes(targets, device)
+        probabilities = self._soft_targets(targets, device)
+        sampled = torch.multinomial(probabilities, num_samples=1).squeeze(1)
+        if mode == "soft_sample":
+            return sampled
+        if mode == "predicted":
+            return predicted
+        if mode == "mixed":
+            use_predicted = (
+                torch.rand(len(predicted), device=device)
+                < self.predicted_route_probability
+            )
+            return torch.where(use_predicted, predicted, sampled)
+        raise RuntimeError(f"Unhandled training route mode {mode!r}")
+
+    @staticmethod
+    def _select_features(features, indices):
+        return [feature.index_select(0, indices) for feature in features]
+
+    def _run_routed_experts(self, features, targets, route_ids):
+        expert_outputs = {}
+        for route_id, name in enumerate(self.route_names):
+            indices = torch.nonzero(route_ids == route_id, as_tuple=True)[0]
+            if indices.numel() == 0:
+                continue
+            selected_features = self._select_features(features, indices)
+            selected_targets = None
+            if targets is not None:
+                selected_targets = [targets[index] for index in indices.tolist()]
+            expert_outputs[name] = {
+                "indices": indices,
+                "outputs": self.experts[name](selected_features, selected_targets),
+            }
+        return expert_outputs
+
+    @staticmethod
+    def _scatter_eval_outputs(expert_outputs, batch_size):
+        first = next(iter(expert_outputs.values()))["outputs"]
+        logits = first["pred_logits"].new_empty(
+            (batch_size,) + tuple(first["pred_logits"].shape[1:])
+        )
+        boxes = first["pred_boxes"].new_empty(
+            (batch_size,) + tuple(first["pred_boxes"].shape[1:])
+        )
+        for routed in expert_outputs.values():
+            indices = routed["indices"]
+            logits.index_copy_(0, indices, routed["outputs"]["pred_logits"])
+            boxes.index_copy_(0, indices, routed["outputs"]["pred_boxes"])
+        return {"pred_logits": logits, "pred_boxes": boxes}
+
+    def forward(self, images, targets=None):
+        features = self.backbone(images)
+        if len(features) != 3:
+            raise ValueError(f"Expected PResNet outputs [S3,S4,S5], got {len(features)} levels")
+        sa_result = self.sa_router(features[-1])
+        route_ids = (
+            self._training_routes(targets, sa_result, images.device)
+            if self.training else sa_result["route_ids"]
+        )
+        expert_outputs = {}
+        if not (self.training and self.router_only):
+            expert_outputs = self._run_routed_experts(
+                features, targets, route_ids
+            )
+
+        if self.training:
+            return {
+                "sa_logits": sa_result["logits"],
+                "sa_probs": sa_result["probs"],
+                "route_ids": route_ids,
+                "expert_outputs": expert_outputs,
+            }
+
+        outputs = self._scatter_eval_outputs(expert_outputs, images.shape[0])
+        outputs.update({
+            "sa_logits": sa_result["logits"],
+            "sa_probs": sa_result["probs"],
+            "route_ids": route_ids,
+        })
+        return outputs
+
+    def deploy(self):
+        self.eval()
+        for module in self.modules():
+            if module is not self and hasattr(module, "convert_to_deploy"):
+                module.convert_to_deploy()
+        return self

@@ -1,0 +1,16 @@
+__include__: ['./sa_rtdetrv2_r50vd_xlm_all_31.yml']
+
+# Stage 1: train only SA. Experts are skipped in the training forward pass.
+output_dir: ./output/sa_rtdetrv2_stage1_router
+epoches: 30
+find_unused_parameters: False
+
+SARoutedRTDETR:
+  freeze_backbone: True
+  freeze_sa_router: False
+  freeze_experts: True
+  router_only: True
+
+SARoutedRTDETRCriterion:
+  sa_loss_weight: 1.0
+  detection_loss_weight: 0.0

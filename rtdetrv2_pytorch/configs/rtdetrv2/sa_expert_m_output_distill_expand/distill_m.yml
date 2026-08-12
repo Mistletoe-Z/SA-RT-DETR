@@ -1,0 +1,32 @@
+__include__: [
+  './base.yml',
+  '../../dataset/sa_expert_m_aug_v1_detection.yml',
+]
+
+task: m_expert_output_distillation
+model: SAExpertMOutputDistillRTDETR
+criterion: SAExpertMOutputDistillCriterion
+
+output_dir: ./output/sa_expert_m_output_distill_expand
+epoches: 36
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.m)(?!.*(?:norm|bn)).*$', lr: 0.000003, name: m_main}
+    - {params: '^(?=.*experts\.m)(?=.*(?:norm|bn)).*$', lr: 0.000003, weight_decay: 0., name: m_norm}
+  lr: 0.000003
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler:
+  type: CosineAnnealingLR
+  T_max: 36
+  eta_min: 0.0000003
+
+lr_warmup_scheduler:
+  type: LinearWarmup
+  warmup_duration: 300
+
+use_amp: True
+use_ema: True

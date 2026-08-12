@@ -1,0 +1,43 @@
+__include__: ['./sa_rtdetrv2_r50vd_xlm_all_31.yml']
+
+# Stage 3: jointly fine-tune SA, all experts, and the trainable R50 stages.
+output_dir: ./output/sa_rtdetrv2_stage3_joint
+epoches: 72
+find_unused_parameters: True
+selection_enabled: True
+selection_score_threshold: 0.50
+selection_iou_threshold: 0.50
+# Official metric: fine classes -> aircraft/ship/vehicle -> 3-group macro.
+selection_min_competition_recall: 0.82
+selection_max_competition_fdr: 0.20
+
+SARoutedRTDETR:
+  freeze_backbone: False
+  freeze_sa_router: False
+  freeze_experts: False
+  router_only: False
+
+SARoutedRTDETRCriterion:
+  sa_loss_weight: 1.0
+  detection_loss_weight: 1.0
+
+# Keep bucket semantics stable during joint fine-tuning.
+train_dataloader:
+  dataset:
+    transforms:
+      type: Compose
+      ops:
+        - {type: RandomPhotometricDistort, p: 0.5}
+        - {type: RandomZoomOut, fill: 0}
+        - {type: SanitizeBoundingBoxes, min_size: 1}
+        - {type: RandomHorizontalFlip}
+        - {type: Resize, size: [640, 640]}
+        - {type: SanitizeBoundingBoxes, min_size: 1}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+        - {type: ConvertBoxes, fmt: cxcywh, normalize: true}
+      policy:
+        name: stop_epoch
+        epoch: 71
+        ops:
+          - RandomPhotometricDistort
+          - RandomZoomOut

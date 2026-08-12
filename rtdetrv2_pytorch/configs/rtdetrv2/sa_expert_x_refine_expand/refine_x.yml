@@ -1,0 +1,36 @@
+__include__: [
+  '../sa_expert_adapt_expand/base.yml',
+  '../../dataset/sa_expert_x_aug_v1_detection.yml',
+]
+
+# L is not a teacher: forced-route diagnosis found X already better on bin1.
+task: expert_refinement
+model: SAExpertAdaptRTDETR
+criterion: SAExpertAdaptCriterion
+tuning: ./output/sa_v2_stage3b_route_robustness_50_expand/best.pth
+output_dir: ./output/sa_expert_x_refine_expand
+epoches: 48
+checkpoint_freq: 4
+refine_expert: x
+refine_max_macro_fdr: 0.25
+
+SAExpertAdaptRTDETR:
+  fixed_expert: x
+SAExpertAdaptCriterion:
+  expert_name: x
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\\.x)(?!.*(?:norm|bn)).*$', lr: 0.000005, name: x_main}
+    - {params: '^(?=.*experts\\.x)(?=.*(?:norm|bn)).*$', lr: 0.000005, weight_decay: 0., name: x_norm}
+  lr: 0.000005
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+lr_scheduler:
+  type: CosineAnnealingLR
+  T_max: 48
+  eta_min: 0.0000005
+lr_warmup_scheduler:
+  type: LinearWarmup
+  warmup_duration: 300

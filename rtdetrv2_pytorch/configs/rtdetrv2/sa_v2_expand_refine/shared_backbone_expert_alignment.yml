@@ -1,0 +1,46 @@
+__include__: [
+  '../sa_v2_expand/base.yml',
+  '../../dataset/sa_soft_router_detection.yml',
+]
+
+output_dir: ./output/sa_v2_shared_backbone_expert_alignment_expand
+tuning: ./output/sa_router_refine_expand/best.pth
+epoches: 24
+checkpoint_freq: 3
+
+SARoutedRTDETR:
+  freeze_backbone: False
+  freeze_sa_router: True
+  freeze_experts: False
+  training_route_mode: mixed
+  predicted_route_probability: 0.25
+SARoutedRTDETRCriterion:
+  sa_target_mode: soft
+  sa_loss_weight: 0.0
+  detection_loss_weight: 1.0
+  expert_loss_reduction: equal
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*backbone)(?!.*(?:norm|bn)).*$', lr: 0.0000005, name: backbone}
+    - {params: '^(?=.*backbone)(?=.*(?:norm|bn)).*$', lr: 0.0000005, weight_decay: 0., name: backbone_norm}
+    - {params: '^(?=.*experts)(?!.*(?:norm|bn)).*$', lr: 0.000002, name: experts}
+    - {params: '^(?=.*experts)(?=.*(?:norm|bn)).*$', lr: 0.000002, weight_decay: 0., name: expert_norm}
+  lr: 0.000002
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+lr_scheduler:
+  type: MultiStepLR
+  milestones: [12, 18]
+  gamma: 0.2
+lr_warmup_scheduler:
+  type: LinearWarmup
+  warmup_duration: 300
+
+# Stage 3 runs all experts/backbone simultaneously. Batch 8 fits a 24 GB 3090.
+# Learning rates above are scaled by 1/4 from the batch-32 design.
+train_dataloader:
+  total_batch_size: 8
+val_dataloader:
+  total_batch_size: 8

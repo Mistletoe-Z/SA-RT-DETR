@@ -67,6 +67,13 @@ class BaseConfig(object):
         self.seed :int = None
         self.print_freq :int = None 
         self.checkpoint_freq :int = 1
+        self.best_metric :str = None
+        self.best_mode :str = 'max'
+        self.selection_enabled :bool = False
+        self.selection_score_threshold :float = 0.5
+        self.selection_iou_threshold :float = 0.5
+        self.selection_min_competition_recall :float = 0.82
+        self.selection_max_competition_fdr :float = 0.20
         self.output_dir :str = None
         self.summary_dir :str = None
         self.device : str = ''

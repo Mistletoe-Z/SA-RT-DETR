@@ -1,0 +1,47 @@
+__include__: [
+  './base.yml',
+  '../../dataset/sa_hard_train_soft_val_detection.yml',
+]
+
+output_dir: ./output/sa_v2_stage2_oracle_experts_expand
+tuning: ./output/sa_v2_stage1_soft_router_expand/best.pth
+epoches: 60
+
+train_dataloader:
+  sampler:
+    type: SARouteBalancedSampler
+    ann_file: /mnt/sda/tzb/data/3_sep_aug_v1/bin_1_2_3/sa_annotations/instances_train.json
+    num_samples: 4758
+    seed: 0
+  shuffle: False
+  total_batch_size: 16
+
+SARoutedRTDETR:
+  freeze_backbone: True
+  freeze_sa_router: True
+  freeze_experts: False
+  training_route_mode: oracle
+  predicted_route_probability: 0.0
+
+SARoutedRTDETRCriterion:
+  sa_target_mode: soft
+  sa_loss_weight: 0.0
+  detection_loss_weight: 1.0
+  expert_loss_reduction: equal
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts).*$', lr: 0.0001, name: experts}
+  lr: 0.0001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler:
+  type: MultiStepLR
+  milestones: [35, 42]
+  gamma: 0.1
+
+lr_warmup_scheduler:
+  type: LinearWarmup
+  warmup_duration: 1000

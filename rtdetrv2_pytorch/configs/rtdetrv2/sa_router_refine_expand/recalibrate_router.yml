@@ -1,0 +1,28 @@
+__include__: [
+  './refine_router.yml',
+]
+
+tuning: ./output/sa_v2_shared_backbone_expert_alignment_expand/best.pth
+output_dir: ./output/sa_router_recalibration_expand
+epoches: 30
+checkpoint_freq: 3
+
+SARouterRefineCriterion:
+  # Final calibration also matches the original soft-label distribution exactly.
+  route_class_weights: [1.0, 1.0, 1.0]
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*sa_router)(?!.*(?:norm|bn)).*$', lr: 0.000005, name: router}
+    - {params: '^(?=.*sa_router)(?=.*(?:norm|bn)).*$', lr: 0.000005, weight_decay: 0., name: router_norm}
+  lr: 0.000005
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+lr_scheduler:
+  type: MultiStepLR
+  milestones: [15, 22]
+  gamma: 0.2
+lr_warmup_scheduler:
+  type: LinearWarmup
+  warmup_duration: 200

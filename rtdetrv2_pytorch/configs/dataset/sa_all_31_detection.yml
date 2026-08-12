@@ -1,0 +1,43 @@
+# SA labels and the three-bucket merged dataset were validated before training.
+task: detection
+
+evaluator:
+  type: CocoEvaluator
+  iou_types: ['bbox', ]
+
+num_classes: 31
+remap_mscoco_category: False
+
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: SARoutedCocoDetection
+    img_folder: /mnt/sda/tzb/data/3_sep_aug_v1/bin_1_2_3/train/images/
+    ann_file: /mnt/sda/tzb/data/3_sep_aug_v1/bin_1_2_3/sa_annotations/instances_train.json
+    sa_label_key: sa_label
+    return_masks: False
+    transforms:
+      type: Compose
+      ops: ~
+  shuffle: True
+  num_workers: 0
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: SARoutedCocoDetection
+    img_folder: /mnt/sda/tzb/data/3_sep_aug_v1/bin_1_2_3/val/images/
+    ann_file: /mnt/sda/tzb/data/3_sep_aug_v1/bin_1_2_3/sa_annotations/instances_val.json
+    sa_label_key: sa_label
+    return_masks: False
+    transforms:
+      type: Compose
+      ops: ~
+  shuffle: False
+  num_workers: 0
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction

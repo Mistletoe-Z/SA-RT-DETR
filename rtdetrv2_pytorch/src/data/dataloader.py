@@ -27,7 +27,7 @@ __all__ = [
 
 @register()
 class DataLoader(data.DataLoader):
-    __inject__ = ['dataset', 'collate_fn']
+    __inject__ = ['dataset', 'collate_fn', 'sampler']
 
     def __repr__(self) -> str:
         format_string = self.__class__.__name__ + "("
@@ -38,9 +38,11 @@ class DataLoader(data.DataLoader):
         return format_string
 
     def set_epoch(self, epoch):
-        self._epoch = epoch 
+        self._epoch = epoch
         self.dataset.set_epoch(epoch)
         self.collate_fn.set_epoch(epoch)
+        if hasattr(self.sampler, "set_epoch"):
+            self.sampler.set_epoch(epoch)
     
     @property
     def epoch(self):
