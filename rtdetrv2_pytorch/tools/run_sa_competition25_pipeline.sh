@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Run only Stage A of the 25-class SA competition adaptation on one GPU.
-# Later stages must be started explicitly after Stage A is reviewed.
+# Run the 25-class SA competition adaptation stages serially on one GPU.
 
 set -euo pipefail
 
@@ -40,22 +39,61 @@ require_path "${VAL_ANN}"
 
 stages=(
     stage_a_semantic_alignment
+    stage_b1_new_rows
+    stage_b2_all_class_heads
+    stage_c_oracle_experts
+    stage_d1_unfreeze_c5
+    stage_d2_unfreeze_c4_c5
+    stage_e_router
+    stage_f1_mixed25
+    stage_f2_mixed50
+    stage_f3_mixed75
+    stage_g_joint
 )
+
+# Each entry is the checkpoint required by the following stage, except the
+# final entry, which verifies that Stage G itself completed.
+expected_checkpoints=(
+    ./output/competition25/stage_a_semantic_alignment/last.pth
+    ./output/competition25/stage_b1_new_rows/best.pth
+    ./output/competition25/stage_b2_all_class_heads/best.pth
+    ./output/competition25/stage_c_oracle_experts/best.pth
+    ./output/competition25/stage_d1_unfreeze_c5/best.pth
+    ./output/competition25/stage_d2_unfreeze_c4_c5/best.pth
+    ./output/competition25/stage_e_router/best.pth
+    ./output/competition25/stage_f1_mixed25/best.pth
+    ./output/competition25/stage_f2_mixed50/best.pth
+    ./output/competition25/stage_f3_mixed75/best.pth
+    ./output/competition25/stage_g_joint/last.pth
+)
+
+if [[ "${#stages[@]}" -ne "${#expected_checkpoints[@]}" ]]; then
+    echo "Internal stage/checkpoint list mismatch" >&2
+    exit 1
+fi
 
 echo "Project: ${PROJECT_DIR}"
 echo "Data root: ${SA_COMPETITION_DATA_ROOT}"
 echo "Initialization checkpoint: ${SA_COMPETITION_INIT_CHECKPOINT}"
 echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
-echo "Conda environment: ${CONDA_ENV}; single-card Stage A"
+echo "Conda environment: ${CONDA_ENV}; single-card serial A-to-G"
 
-for stage in "${stages[@]}"; do
+for index in "${!stages[@]}"; do
+    stage="${stages[$index]}"
     config="configs/rtdetrv2/sa_competition25/${stage}.yml"
     require_path "${config}"
+    stage_output="./output/competition25/${stage}"
+    if [[ -d "${stage_output}" ]] && find "${stage_output}" -maxdepth 1 -type f -name "*.pth" -print -quit | grep -q .; then
+        echo "Refusing to overwrite existing checkpoint in ${stage_output}" >&2
+        exit 1
+    fi
     echo
-    echo "========== Starting ${stage} at $(date '+%F %T %Z') =========="
+    echo "========== Starting ${stage} at $(date +%F_%T_%Z) =========="
     "${CONDA_BIN}" run --no-capture-output -n "${CONDA_ENV}" \
         python tools/train.py -c "${config}" --use-amp
-    echo "========== Finished ${stage} at $(date '+%F %T %Z') =========="
+    require_path "${expected_checkpoints[$index]}"
+    echo "Verified checkpoint: ${expected_checkpoints[$index]}"
+    echo "========== Finished ${stage} at $(date +%F_%T_%Z) =========="
 done
 
-echo "Stage A completed successfully."
+echo "All competition stages completed successfully."
