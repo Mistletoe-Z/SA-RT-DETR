@@ -1,0 +1,28 @@
+__include__: ['./base.yml', './semantic.yml']
+
+tuning: ./output/competition25/stage_f3_mixed75/best.pth
+output_dir: ./output/competition25/stage_g_joint
+epoches: 25
+
+SARoutedRTDETR:
+  training_route_mode: mixed
+  predicted_route_probability: 0.75
+  trainable_parameter_patterns: ['^sa_router\.', '^experts\.', '^backbone\.res_layers\.3\.']
+
+SARoutedRTDETRCriterion:
+  sa_loss_weight: 1.0
+  detection_loss_weight: 1.0
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^sa_router\.', lr: 0.00001, name: router}
+    - {params: '^backbone\.res_layers\.3\.', lr: 0.000001, name: backbone_c5}
+    - {params: '^(?=.*experts\.x\.decoder)(?=.*(?:dec_semantic_proj|semantic_gate)).*$', lr: 0.00001, name: x_semantic}
+    - {params: '^(?=.*experts)(?!.*(?:dec_semantic_proj|semantic_gate)).*$', lr: 0.000005, name: experts}
+  lr: 0.000005
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 25, eta_min: 0.0000005}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 200}

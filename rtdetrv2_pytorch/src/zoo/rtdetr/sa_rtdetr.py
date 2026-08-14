@@ -1,5 +1,6 @@
 """Shared-R50, situation-aware routed RT-DETRv2 model."""
 
+import re
 import torch
 import torch.nn as nn
 
@@ -41,6 +42,8 @@ class SARoutedRTDETR(nn.Module):
         router_only=False,
         training_route_mode="oracle",
         predicted_route_probability=0.0,
+        trainable_parameter_patterns=None,
+        trainable_class_rows=None,
     ):
         super().__init__()
         self.backbone = backbone
@@ -73,11 +76,72 @@ class SARoutedRTDETR(nn.Module):
         self._set_trainable(self.backbone, not freeze_backbone)
         self._set_trainable(self.sa_router, not freeze_sa_router)
         self._set_trainable(self.experts, not freeze_experts)
+        self._apply_trainable_patterns(trainable_parameter_patterns)
+        self._register_class_row_masks(trainable_class_rows)
 
 
     def _set_trainable(self, module, trainable):
         for parameter in module.parameters():
             parameter.requires_grad = trainable
+
+    def _apply_trainable_patterns(self, patterns):
+        if patterns is None:
+            return
+        if not patterns:
+            raise ValueError("trainable_parameter_patterns cannot be empty")
+        compiled = [re.compile(pattern) for pattern in patterns]
+        matched = []
+        for name, parameter in self.named_parameters():
+            parameter.requires_grad = any(
+                pattern.search(name) is not None for pattern in compiled
+            )
+            if parameter.requires_grad:
+                matched.append(name)
+        if not matched:
+            raise ValueError(
+                "trainable_parameter_patterns did not match any parameters"
+            )
+
+    def _register_class_row_masks(self, rows):
+        if rows is None:
+            return
+        rows = tuple(sorted({int(row) for row in rows}))
+        if not rows or any(row < 0 for row in rows):
+            raise ValueError("trainable_class_rows must contain non-negative ids")
+        suffixes = (
+            "enc_score_head.weight",
+            "enc_score_head.bias",
+            "denoising_class_embed.weight",
+        )
+        matched = []
+        for name, parameter in self.named_parameters():
+            is_score_head = (
+                name.endswith(suffixes)
+                or ".dec_score_head." in name
+            )
+            if not is_score_head or not parameter.requires_grad:
+                continue
+            if parameter.ndim not in (1, 2):
+                raise ValueError(f"Unsupported class-row tensor {name}")
+            if max(rows) >= parameter.shape[0]:
+                raise ValueError(
+                    f"Class row {max(rows)} exceeds {name} shape "
+                    f"{tuple(parameter.shape)}"
+                )
+            mask = parameter.new_zeros((parameter.shape[0],))
+            mask[list(rows)] = 1
+            if "denoising_class_embed" in name:
+                mask[-1] = 0
+            view_shape = (parameter.shape[0],) + (1,) * (parameter.ndim - 1)
+            parameter.register_hook(
+                lambda gradient, row_mask=mask.reshape(view_shape):
+                gradient * row_mask
+            )
+            matched.append(name)
+        if not matched:
+            raise ValueError(
+                "trainable_class_rows did not find a trainable class tensor"
+            )
 
     @staticmethod
     def _target_routes(targets, device):

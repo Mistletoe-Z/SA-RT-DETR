@@ -58,6 +58,12 @@ class MExpertRefineSolver(BaseSolver):
             self.device,
             selection_score_threshold=self.cfg.selection_score_threshold,
             selection_iou_threshold=self.cfg.selection_iou_threshold,
+            num_detection_classes=(
+                len(self.cfg.detection_class_names)
+                if self.cfg.detection_class_names else None
+            ),
+            detection_class_names=self.cfg.detection_class_names,
+            competition_groups=self.cfg.competition_groups,
         )
 
     def _present_class_ids(self):

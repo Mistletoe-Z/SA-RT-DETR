@@ -1,0 +1,26 @@
+__include__: ['./base.yml', './semantic.yml']
+
+tuning: ./output/competition25/stage_d2_unfreeze_c4_c5/best.pth
+output_dir: ./output/competition25/stage_e_router
+epoches: 40
+
+SARoutedRTDETR:
+  freeze_backbone: True
+  freeze_sa_router: False
+  freeze_experts: True
+  training_route_mode: router_only
+
+SARoutedRTDETRCriterion:
+  sa_loss_weight: 1.0
+  detection_loss_weight: 0.0
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^sa_router\.', lr: 0.0001, name: router}
+  lr: 0.0001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 40, eta_min: 0.000001}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 500}

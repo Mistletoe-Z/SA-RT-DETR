@@ -28,7 +28,26 @@ class _BaseSARouteSampler(Sampler):
         self.epoch = 0
         self.route_indices = defaultdict(list)
         for index, image in enumerate(self.images):
-            route = int(image.get("sa_label", -1))
+            route = image.get("sa_label")
+            if route is None:
+                soft_label = image.get("sa_soft_label")
+                if (
+                    not isinstance(soft_label, list)
+                    or len(soft_label) != 3
+                    or any(float(value) < 0 for value in soft_label)
+                ):
+                    raise ValueError(
+                        f"Image {image.get('id')} has neither a valid "
+                        "sa_label nor sa_soft_label"
+                    )
+                total = sum(float(value) for value in soft_label)
+                if not math.isclose(total, 1.0, abs_tol=1e-6):
+                    raise ValueError(
+                        f"Image {image.get('id')} has an invalid "
+                        f"sa_soft_label sum={total}"
+                    )
+                route = max(range(3), key=lambda item: float(soft_label[item]))
+            route = int(route)
             if route not in (0, 1, 2):
                 raise ValueError(
                     f"Image {image.get('id')} has invalid sa_label={route}"

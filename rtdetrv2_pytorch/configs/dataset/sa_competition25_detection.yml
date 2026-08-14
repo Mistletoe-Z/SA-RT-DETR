@@ -1,0 +1,63 @@
+__include__: ['../competition/sa_competition25.yml']
+
+task: detection
+remap_mscoco_category: False
+
+# Set SA_COMPETITION_DATA_ROOT to the portable dataset root containing
+# bin_1_2_3. No workstation-specific path is stored in the repository.
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: SARoutedCocoDetection
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/train/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/sa_annotations/instances_train.json
+    sa_target_mode: soft
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: RandomPhotometricDistort, p: 0.5}
+        - {type: RandomHorizontalFlip}
+        - {type: Resize, size: [640, 640]}
+        - {type: SanitizeBoundingBoxes, min_size: 1}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+        - {type: ConvertBoxes, fmt: cxcywh, normalize: true}
+  sampler:
+    type: SAClassAwareRouteBalancedSampler
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/sa_annotations/instances_train.json
+    num_samples: 7800
+    seed: 3407
+    class_balance_power: 0.5
+    max_weight_ratio: 5.0
+  shuffle: False
+  num_workers: 8
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+  total_batch_size: 16
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: SARoutedCocoDetection
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/val/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/sa_annotations/instances_val.json
+    sa_target_mode: soft
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: Resize, size: [640, 640]}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+  shuffle: False
+  num_workers: 8
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+  total_batch_size: 32
+
+evaluator:
+  type: CocoEvaluator
+  iou_types: ['bbox']

@@ -64,6 +64,10 @@ def main():
         for expert_route in range(3)
     }
     counts = {route: 0 for route in range(3)}
+    class_names = cfg.detection_class_names
+    if not class_names:
+        raise ValueError("detection_class_names must be defined by the config")
+    num_classes = len(class_names)
 
     with torch.no_grad():
         for batch_index, (images, targets) in enumerate(cfg.val_dataloader):
@@ -97,6 +101,7 @@ def main():
                             score_threshold=args.score_threshold,
                             iou_threshold=args.iou_threshold,
                             route_id=expert_route,
+                            num_classes=num_classes,
                         )
                         for result, target in zip(results, subset_targets)
                     )
@@ -113,7 +118,9 @@ def main():
         for expert_route, expert_name in enumerate(ROUTES):
             cell = records[(true_route, expert_route)]
             branch = compute_branch_detection_metrics(cell)
-            competition = compute_competition_detection_metrics(cell)
+            competition = compute_competition_detection_metrics(
+                cell, num_classes, cfg.competition_groups
+            )
             prefix = f"det_{expert_name}_"
             metrics = {
                 "images": counts[true_route],

@@ -22,12 +22,28 @@ from ..misc import MetricLogger, SmoothedValue, dist_utils
 
 
 ROUTE_NAMES = ("x", "l", "m")
-NUM_DETECTION_CLASSES = 31
-COMPETITION_GROUPS = {
-    "aircraft": tuple(range(0, 15)),
-    "ship": tuple(range(15, 25)),
-    "vehicle": tuple(range(25, 31)),
-}
+
+
+def _normalize_competition_groups(groups, num_classes):
+    if groups is None:
+        return {"all": tuple(range(num_classes))}
+    normalized = {
+        str(name): tuple(int(class_id) for class_id in class_ids)
+        for name, class_ids in groups.items()
+    }
+    if not normalized or any(not class_ids for class_ids in normalized.values()):
+        raise ValueError("competition_groups must contain non-empty groups")
+    flattened = [
+        class_id
+        for class_ids in normalized.values()
+        for class_id in class_ids
+    ]
+    if sorted(flattened) != list(range(num_classes)):
+        raise ValueError(
+            "competition_groups must partition every class id exactly once; "
+            f"got {flattened} for num_classes={num_classes}"
+        )
+    return normalized
 
 
 def _safe_ratio(numerator, denominator):
@@ -41,6 +57,7 @@ def match_fixed_threshold_detections(
     score_threshold=0.5,
     iou_threshold=0.5,
     route_id=None,
+    num_classes=None,
 ):
     """Match postprocessed predictions to GT in original-image xyxy coordinates."""
     input_h, input_w = input_size
@@ -61,16 +78,19 @@ def match_fixed_threshold_detections(
     order = pred_scores.argsort(descending=True)
 
     matched_gt = set()
+    if num_classes is None or int(num_classes) <= 0:
+        raise ValueError("num_classes must be a positive integer")
+    num_classes = int(num_classes)
     class_counts = [
         {"tp": 0, "fp": 0, "fn": 0}
-        for _ in range(NUM_DETECTION_CLASSES)
+        for _ in range(num_classes)
     ]
     true_positives = 0
     false_positives = 0
     matched_iou_sum = 0.0
     for pred_index in order.tolist():
         pred_label = int(pred_labels[pred_index])
-        if not 0 <= pred_label < NUM_DETECTION_CLASSES:
+        if not 0 <= pred_label < num_classes:
             raise ValueError(f"Invalid predicted class id {pred_label}")
         candidates = [
             gt_index
@@ -101,7 +121,7 @@ def match_fixed_threshold_detections(
 
     for gt_index, gt_label_tensor in enumerate(gt_labels):
         gt_label = int(gt_label_tensor)
-        if not 0 <= gt_label < NUM_DETECTION_CLASSES:
+        if not 0 <= gt_label < num_classes:
             raise ValueError(f"Invalid ground-truth class id {gt_label}")
         if gt_index not in matched_gt:
             class_counts[gt_label]["fn"] += 1
@@ -201,7 +221,8 @@ def compute_branch_detection_metrics(records, num_routes=3):
 
 def compute_competition_detection_metrics(
     records,
-    num_classes=NUM_DETECTION_CLASSES,
+    num_classes,
+    competition_groups=None,
 ):
     """Compute official fine-class, major-group, and overall macro metrics."""
     unique = {}
@@ -252,8 +273,11 @@ def compute_competition_detection_metrics(
         f"det_class_{name}": values
         for name, values in per_class.items()
     }
+    groups = _normalize_competition_groups(
+        competition_groups, num_classes
+    )
     group_metrics = []
-    for group_name, class_ids in COMPETITION_GROUPS.items():
+    for group_name, class_ids in groups.items():
         if any(class_id >= num_classes for class_id in class_ids):
             raise ValueError(
                 f"Competition group {group_name} exceeds {num_classes} classes"
@@ -513,6 +537,9 @@ def evaluate(
     device,
     selection_score_threshold=None,
     selection_iou_threshold=0.5,
+    num_detection_classes=None,
+    detection_class_names=None,
+    competition_groups=None,
 ):
     model.eval()
     criterion.eval()
@@ -524,6 +551,19 @@ def evaluate(
     soft_sa_records = []
     hard_sa_records = []
     detection_records = []
+    resolved_num_classes = (
+        int(num_detection_classes)
+        if num_detection_classes is not None else None
+    )
+    if detection_class_names is not None:
+        detection_class_names = list(detection_class_names)
+        if resolved_num_classes is None:
+            resolved_num_classes = len(detection_class_names)
+        elif len(detection_class_names) != resolved_num_classes:
+            raise ValueError(
+                "detection_class_names length does not match "
+                "num_detection_classes"
+            )
     if (
         selection_score_threshold is not None
         and dist_utils.get_world_size() != 1
@@ -537,6 +577,14 @@ def evaluate(
         targets = [{k: v.to(device) for k, v in t.items()} for t in targets]
 
         outputs = model(samples)
+        output_num_classes = int(outputs["pred_logits"].shape[-1])
+        if resolved_num_classes is None:
+            resolved_num_classes = output_num_classes
+        elif output_num_classes != resolved_num_classes:
+            raise ValueError(
+                f"Model outputs {output_num_classes} classes, expected "
+                f"{resolved_num_classes}"
+            )
         if "sa_probs" in outputs and all(
             "sa_soft_label" in target for target in targets
         ):
@@ -576,6 +624,7 @@ def evaluate(
                     score_threshold=selection_score_threshold,
                     iou_threshold=selection_iou_threshold,
                     route_id=int(route_id),
+                    num_classes=resolved_num_classes,
                 )
                 for target, result, route_id in zip(
                     targets, results, outputs["route_ids"]
@@ -641,7 +690,9 @@ def evaluate(
     if detection_records:
         detection_stats = compute_branch_detection_metrics(detection_records)
         competition_stats = compute_competition_detection_metrics(
-            detection_records
+            detection_records,
+            num_classes=resolved_num_classes,
+            competition_groups=competition_groups,
         )
         stats.update(detection_stats)
         stats.update(competition_stats)
@@ -680,7 +731,9 @@ def evaluate(
                     f"FDR={competition_stats[f'det_{group}_fdr']:.6f},"
                     f"F1={competition_stats[f'det_{group}_f1']:.6f}"
                 )
-                for group in COMPETITION_GROUPS
+                for group in _normalize_competition_groups(
+                    competition_groups, resolved_num_classes
+                )
             )
             print(
                 "Competition metrics (fine-class macro -> group macro -> "
@@ -691,10 +744,16 @@ def evaluate(
                 f"FDR={competition_stats['det_competition_fdr']:.6f},"
                 f"F1={competition_stats['det_competition_f1']:.6f}"
             )
-            for group, class_ids in COMPETITION_GROUPS.items():
+            for group, class_ids in _normalize_competition_groups(
+                competition_groups, resolved_num_classes
+            ).items():
                 class_text = ", ".join(
                     (
-                        f"{class_id}:"
+                        f"{class_id}"
+                        f"({detection_class_names[class_id]})"
+                        if detection_class_names is not None else f"{class_id}"
+                    ) + (
+                        ":"
                         f"R={competition_stats['det_class_recall'][class_id]:.6f}/"
                         f"FDR={competition_stats['det_class_fdr'][class_id]:.6f}"
                     )

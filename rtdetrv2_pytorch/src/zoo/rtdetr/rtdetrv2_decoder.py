@@ -22,16 +22,6 @@ from ...core import register
 
 __all__ = ['RTDETRTransformerv2']
 
-SEMANTIC_CLASS_NAMES_31 = (
-    "A16_FA-18", "A14_KC-135", "A2_C-130", "A13_F-15", "A1_SU-35",
-    "A17_TU-95", "A5_F-16", "A19_SU-34", "A3_C-17", "A9_P-3C",
-    "A20_SU-24", "A8_B-52", "A10_B-1B", "A12_TU-22", "A7_E-3",
-    "Aircraft carrier", "Cargo", "Destroyer", "Fishing Vessel", "Frigate",
-    "Landing", "Motorboat", "Sailboat", "Submarine", "Yacht", "CV",
-    "LMV", "SMV", "AFV", "MCV", "FSC",
-)
-
-
 class MLP(nn.Module):
     def __init__(self, input_dim, hidden_dim, output_dim, num_layers, act='relu'):
         super().__init__()
@@ -402,14 +392,16 @@ class RTDETRTransformerv2(nn.Module):
                 classes = payload.get("classes", [])
                 ids = [item.get("id") for item in classes]
                 names = [item.get("dataset_name") for item in classes]
-                expected_names = list(SEMANTIC_CLASS_NAMES_31)
                 if (
-                    num_classes != len(expected_names)
+                    len(classes) != num_classes
                     or ids != list(range(num_classes))
-                    or names != expected_names
+                    or len(names) != num_classes
+                    or any(not isinstance(name, str) or not name for name in names)
+                    or len(set(names)) != num_classes
                 ):
                     raise ValueError(
-                        "Semantic prompt classes are not a unique ordered 0..30 list"
+                        "Semantic prompt classes must be a unique ordered "
+                        f"0..{num_classes - 1} list"
                     )
             text_dim = int(prototypes.shape[1])
             projection_count = (

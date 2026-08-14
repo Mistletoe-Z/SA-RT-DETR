@@ -17,6 +17,12 @@ from src.solver.det_engine import (
 from src.core.yaml_utils import load_config
 from src.solver.det_solver import _constrained_best_decision
 
+LEGACY_GROUPS_31 = {
+    "aircraft": list(range(15)),
+    "ship": list(range(15, 25)),
+    "vehicle": list(range(25, 31)),
+}
+
 class FakeBackbone(nn.Module):
     def forward(self, images):
         batch = images.shape[0]
@@ -212,6 +218,7 @@ class FixedThresholdDetectionMetricsTest(unittest.TestCase):
             (640, 640),
             score_threshold=0.5,
             iou_threshold=0.5,
+            num_classes=31,
         )
         self.assertEqual(record[2:5], (1, 0, 0))
         self.assertAlmostEqual(record[5], 0.5)
@@ -231,6 +238,7 @@ class FixedThresholdDetectionMetricsTest(unittest.TestCase):
             result,
             target,
             (640, 640),
+            num_classes=31,
         )
         self.assertEqual(record[2:5], (1, 2, 0))
 
@@ -246,6 +254,7 @@ class FixedThresholdDetectionMetricsTest(unittest.TestCase):
             result,
             target,
             (640, 640),
+            num_classes=31,
         )
         self.assertEqual(record[2:5], (1, 0, 0))
         self.assertAlmostEqual(record[5], 1.0)
@@ -274,7 +283,7 @@ class FixedThresholdDetectionMetricsTest(unittest.TestCase):
         class_counts.extend([(0, 1, 1)] * 6)
         metrics = compute_competition_detection_metrics([
             (1, 0, 25, 16, 16, 0.0, tuple(class_counts)),
-        ])
+        ], 31, LEGACY_GROUPS_31)
         self.assertAlmostEqual(metrics["det_aircraft_recall"], 1.0)
         self.assertAlmostEqual(metrics["det_ship_recall"], 0.5)
         self.assertAlmostEqual(metrics["det_vehicle_recall"], 0.0)
@@ -294,7 +303,7 @@ class FixedThresholdDetectionMetricsTest(unittest.TestCase):
         class_counts.extend([(1, 3, 0)] * 6)
         metrics = compute_competition_detection_metrics([
             (1, 0, 31, 28, 15, 0.0, tuple(class_counts)),
-        ])
+        ], 31, LEGACY_GROUPS_31)
         precision = (1.0 + 0.5 + 0.25) / 3
         recall = (0.5 + 1.0 + 1.0) / 3
         expected_f1 = 2 * precision * recall / (precision + recall)

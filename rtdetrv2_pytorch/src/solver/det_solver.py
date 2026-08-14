@@ -107,7 +107,7 @@ def _append_epoch_summary(path, epoch, train_stats, test_stats):
             f"F1={test_stats['det_macro_f1']:.6f}, "
             f"mIoU={test_stats['det_macro_miou']:.6f}"
         )
-        for group in ("aircraft", "ship", "vehicle"):
+        for group in _competition_group_names(test_stats):
             lines.append(
                 f"Val Competition {group.title()}: "
                 f"Precision={test_stats[f'det_{group}_precision']:.6f}, "
@@ -175,6 +175,21 @@ def _validation_log_aliases(test_stats):
         elif key.startswith("selection_"):
             aliases[key] = value
     return aliases
+
+
+def _competition_group_names(test_stats):
+    excluded = {
+        "class", "competition", "macro", "micro", "present",
+        "x", "l", "m",
+    }
+    names = []
+    for key in test_stats:
+        if not key.startswith("det_") or not key.endswith("_precision"):
+            continue
+        name = key[len("det_"):-len("_precision")]
+        if name not in excluded:
+            names.append(name)
+    return sorted(set(names))
 
 
 class DetSolver(BaseSolver):
@@ -247,6 +262,12 @@ class DetSolver(BaseSolver):
                     if args.selection_enabled else None
                 ),
                 selection_iou_threshold=args.selection_iou_threshold,
+                num_detection_classes=(
+                    len(args.detection_class_names)
+                    if args.detection_class_names else None
+                ),
+                detection_class_names=args.detection_class_names,
+                competition_groups=args.competition_groups,
             )
 
             saved_best = False
@@ -388,6 +409,12 @@ class DetSolver(BaseSolver):
                 if self.cfg.selection_enabled else None
             ),
             selection_iou_threshold=self.cfg.selection_iou_threshold,
+            num_detection_classes=(
+                len(self.cfg.detection_class_names)
+                if self.cfg.detection_class_names else None
+            ),
+            detection_class_names=self.cfg.detection_class_names,
+            competition_groups=self.cfg.competition_groups,
         )
 
         if self.output_dir:

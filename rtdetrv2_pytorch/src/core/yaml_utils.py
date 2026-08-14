@@ -19,6 +19,22 @@ __all__ = [
 INCLUDE_KEY = '__include__'
 
 
+def _expand_environment_variables(value):
+    """Expand environment variables in YAML string values recursively."""
+    if isinstance(value, str):
+        return os.path.expandvars(value)
+    if isinstance(value, list):
+        return [_expand_environment_variables(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_expand_environment_variables(item) for item in value)
+    if isinstance(value, dict):
+        return {
+            key: _expand_environment_variables(item)
+            for key, item in value.items()
+        }
+    return value
+
+
 def load_config(file_path, cfg=None):
     """load config
     """
@@ -46,7 +62,7 @@ def load_config(file_path, cfg=None):
             base_cfg = load_config(base_yaml)
             merge_dict(cfg, base_cfg)
 
-    return merge_dict(cfg, file_cfg)
+    return _expand_environment_variables(merge_dict(cfg, file_cfg))
 
 
 def merge_dict(dct, another_dct, inplace=True) -> Dict:
