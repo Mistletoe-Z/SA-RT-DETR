@@ -135,7 +135,7 @@ class SARoutedRTDETR(nn.Module):
             view_shape = (parameter.shape[0],) + (1,) * (parameter.ndim - 1)
             parameter.register_hook(
                 lambda gradient, row_mask=mask.reshape(view_shape):
-                gradient * row_mask
+                gradient * row_mask.to(device=gradient.device, dtype=gradient.dtype)
             )
             matched.append(name)
         if not matched:

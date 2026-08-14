@@ -56,6 +56,7 @@ class SARoutedCocoDetection(CocoDetection):
             self.sa_soft_label_key,
             "sa_bin_counts",
             "sa_valid_mask",
+            "sa_source_bins",
         )
         missing = [key for key in required if key not in image_info]
         if missing:
@@ -66,19 +67,40 @@ class SARoutedCocoDetection(CocoDetection):
         bin_counts = torch.as_tensor(
             image_info["sa_bin_counts"], dtype=torch.int64
         )
-        valid_mask = torch.as_tensor(
-            image_info["sa_valid_mask"], dtype=torch.bool
-        )
+        raw_valid_mask = image_info["sa_valid_mask"]
+        valid_mask = torch.as_tensor(raw_valid_mask, dtype=torch.bool)
+        source_bins = image_info.get("sa_source_bins")
         if soft_label.shape != (3,) or bin_counts.shape != (3,):
             raise ValueError(f"COCO image id {image_id} has malformed SA vectors")
-        if valid_mask.shape != (3,):
+        if not isinstance(raw_valid_mask, list) or valid_mask.shape != (3,):
             raise ValueError(f"COCO image id {image_id} has malformed valid mask")
+        if any(value not in (0, 1) for value in raw_valid_mask):
+            raise ValueError(f"COCO image id {image_id} has non-binary valid mask")
         if (soft_label < 0).any() or not torch.isclose(
             soft_label.sum(), torch.tensor(1.0), atol=1e-6
         ):
             raise ValueError(f"COCO image id {image_id} has invalid soft label")
-        if not torch.equal(valid_mask, bin_counts > 0):
-            raise ValueError(f"COCO image id {image_id} has inconsistent SA mask")
+        if (bin_counts < 0).any() or int(bin_counts.sum()) <= 0:
+            raise ValueError(f"COCO image id {image_id} has invalid bin counts")
+        if not valid_mask.any():
+            raise ValueError(f"COCO image id {image_id} has an empty valid mask")
+        if (
+            not isinstance(source_bins, list)
+            or source_bins != sorted(source_bins)
+            or len(source_bins) != len(set(source_bins))
+            or any(
+                not isinstance(value, int) or not 0 <= value <= 2
+                for value in source_bins
+            )
+        ):
+            raise ValueError(f"COCO image id {image_id} has invalid sa_source_bins")
+        expected_source_bins = [
+            index for index, value in enumerate(raw_valid_mask) if value
+        ]
+        if source_bins != expected_source_bins:
+            raise ValueError(
+                f"COCO image id {image_id} has inconsistent SA source bins"
+            )
         target["sa_soft_label"] = soft_label
         target["sa_bin_counts"] = bin_counts
         target["sa_valid_mask"] = valid_mask

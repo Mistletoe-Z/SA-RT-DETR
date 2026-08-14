@@ -71,7 +71,18 @@ def merge_dict(dct, another_dct, inplace=True) -> Dict:
     def _merge(dct, another) -> Dict:
         for k in another:
             if (k in dct and isinstance(dct[k], dict) and isinstance(another[k], dict)):
-                _merge(dct[k], another[k])
+                # A section that changes its registered component type must
+                # not retain constructor arguments from the previous type.
+                # For example, MultiStepLR's milestones are invalid for
+                # CosineAnnealingLR.
+                if (
+                    'type' in dct[k]
+                    and 'type' in another[k]
+                    and dct[k]['type'] != another[k]['type']
+                ):
+                    dct[k] = copy.deepcopy(another[k])
+                else:
+                    _merge(dct[k], another[k])
             else:
                 dct[k] = another[k]
 
