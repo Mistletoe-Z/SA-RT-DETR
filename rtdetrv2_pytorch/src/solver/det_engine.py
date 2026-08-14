@@ -514,12 +514,53 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
                 f"lr_{group_name}": param_group["lr"]
             })
 
+        module = dist_utils.de_parallel(model)
+        experts = getattr(module, "experts", None)
+        x_expert = (
+            experts["x"]
+            if experts is not None and "x" in experts else None
+        )
+        x_decoder = getattr(x_expert, "decoder", None)
+        if (
+            x_decoder is not None
+            and getattr(x_decoder, "semantic_classifier_enabled", False)
+        ):
+            gates = x_decoder.semantic_gate_values().detach().float()
+            metric_logger.update(
+                semantic_gate_mean=float(gates.mean()),
+                semantic_gate_min=float(gates.min()),
+                semantic_gate_max=float(gates.max()),
+            )
+            diagnostics = list(x_decoder.semantic_diagnostics.values())
+            if diagnostics:
+                metric_logger.update(
+                    semantic_residual_base_norm_ratio=sum(
+                        item["residual_base_norm_ratio"]
+                        for item in diagnostics
+                    ) / len(diagnostics)
+                )
+
         if writer and dist_utils.is_main_process():
             writer.add_scalar('Loss/total', loss_value.item(), global_step)
             for j, pg in enumerate(optimizer.param_groups):
                 writer.add_scalar(f'Lr/pg_{j}', pg['lr'], global_step)
             for k, v in loss_dict_reduced.items():
                 writer.add_scalar(f'Loss/{k}', v.item(), global_step)
+            if x_decoder is not None and getattr(
+                x_decoder, "semantic_classifier_enabled", False
+            ):
+                writer.add_scalar(
+                    'Semantic/gate_mean', float(gates.mean()), global_step
+                )
+                if diagnostics:
+                    writer.add_scalar(
+                        'Semantic/residual_base_norm_ratio',
+                        sum(
+                            item["residual_base_norm_ratio"]
+                            for item in diagnostics
+                        ) / len(diagnostics),
+                        global_step,
+                    )
                 
     # gather the stats from all processes
     metric_logger.synchronize_between_processes()

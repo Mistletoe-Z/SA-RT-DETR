@@ -25,6 +25,7 @@ class SARoutedRTDETRCriterion(nn.Module):
         sa_target_mode="hard",
         expert_loss_reduction="sample",
         sample_weighted=None,
+        semantic_alignment_loss_weight=0.0,
     ):
         super().__init__()
         if len(expert_loss_weights) != 3:
@@ -43,6 +44,50 @@ class SARoutedRTDETRCriterion(nn.Module):
         self.expert_loss_weights = tuple(float(v) for v in expert_loss_weights)
         self.sa_target_mode = sa_target_mode
         self.expert_loss_reduction = expert_loss_reduction
+        self.semantic_alignment_loss_weight = float(
+            semantic_alignment_loss_weight
+        )
+        if self.semantic_alignment_loss_weight < 0:
+            raise ValueError("semantic_alignment_loss_weight must be non-negative")
+
+    def _semantic_alignment_loss(self, outputs, targets):
+        if "semantic_logits" not in outputs:
+            raise KeyError(
+                "X expert output is missing gate-independent semantic_logits"
+            )
+        matched = self.detection_criterion.matcher(
+            {
+                "pred_logits": outputs["pred_logits"],
+                "pred_boxes": outputs["pred_boxes"],
+            },
+            targets,
+        )["indices"]
+        batch_indices = torch.cat([
+            torch.full_like(source, batch_index)
+            for batch_index, (source, _) in enumerate(matched)
+        ])
+        query_indices = torch.cat([source for source, _ in matched])
+        labels = torch.cat([
+            target["labels"][target_indices]
+            for target, (_, target_indices) in zip(targets, matched)
+        ])
+        semantic_logits = outputs["semantic_logits"]
+        if labels.numel() == 0:
+            return semantic_logits.sum() * 0.0
+        layer_logits = [
+            *outputs.get("semantic_aux_logits", []),
+            semantic_logits,
+        ]
+        losses = [
+            F.cross_entropy(
+                logits[batch_indices, query_indices], labels
+            )
+            for logits in layer_logits
+        ]
+        return (
+            torch.stack(losses).mean()
+            * self.semantic_alignment_loss_weight
+        )
 
     @staticmethod
     def _hard_targets(targets, device):
@@ -152,6 +197,12 @@ class SARoutedRTDETRCriterion(nn.Module):
                 num_boxes_override=normalizers[route_id].item(),
                 **kwargs,
             )
+            if name == "x" and self.semantic_alignment_loss_weight > 0:
+                branch_losses["loss_semantic_align"] = (
+                    self._semantic_alignment_loss(
+                        routed["outputs"], selected_targets
+                    )
+                )
             for key in branch_losses:
                 if key not in template_keys:
                     template_keys.append(key)

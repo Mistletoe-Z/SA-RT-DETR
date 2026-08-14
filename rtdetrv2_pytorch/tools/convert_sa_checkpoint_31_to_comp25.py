@@ -13,6 +13,7 @@ import copy
 import datetime as dt
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Dict, Mapping, Tuple
 
@@ -28,6 +29,7 @@ CLASSIFIER_MARKERS = (
 )
 DN_SUFFIX = ".denoising_class_embed.weight"
 SEMANTIC_SUFFIX = ".semantic_prototypes"
+SEMANTIC_GATE_SUFFIX = ".semantic_gate"
 
 
 def sha256_file(path: Path) -> str:
@@ -165,7 +167,13 @@ def convert_state_dict(
     semantic_prototypes: torch.Tensor,
     seed: int = 3407,
     noise_scale: float = 0.01,
+    semantic_gate_init: float = 0.05,
+    semantic_gate_max: float = 0.50,
 ) -> Tuple[Dict[str, torch.Tensor], dict]:
+    if not 0.0 < float(semantic_gate_init) < float(semantic_gate_max):
+        raise ValueError("semantic_gate_init must be between zero and gate max")
+    gate_ratio = float(semantic_gate_init) / float(semantic_gate_max)
+    raw_semantic_gate = math.log(gate_ratio / (1.0 - gate_ratio))
     converted = copy.copy(state_dict)
     converted_keys = []
     for name, tensor in state_dict.items():
@@ -186,6 +194,12 @@ def convert_state_dict(
                 raise ValueError("Semantic prototype dimension changed")
             converted[name] = semantic_prototypes.to(dtype=tensor.dtype).clone()
             converted_keys.append(name)
+        elif name.endswith(SEMANTIC_GATE_SUFFIX):
+            # The old gate collapsed around 0.01 for a different prototype
+            # space. Reset it so the new alignment warmup does not inherit
+            # that suppressive state.
+            converted[name] = torch.full_like(tensor, raw_semantic_gate)
+            converted_keys.append(name)
 
     leftovers = [
         name for name, tensor in converted.items()
@@ -197,7 +211,7 @@ def convert_state_dict(
     ]
     if leftovers:
         raise RuntimeError(f"Unconverted class-dependent tensors: {leftovers}")
-    expected_minimum = 46
+    expected_minimum = 47
     if len(converted_keys) < expected_minimum:
         raise RuntimeError(
             f"Converted only {len(converted_keys)} class tensors; expected at "
@@ -217,6 +231,8 @@ def convert_checkpoint(
     prompts_path: Path,
     seed: int = 3407,
     noise_scale: float = 0.01,
+    semantic_gate_init: float = 0.05,
+    semantic_gate_max: float = 0.50,
 ) -> dict:
     taxonomy = load_taxonomy(taxonomy_path)
     names = taxonomy["detection_class_names"]
@@ -230,11 +246,13 @@ def convert_checkpoint(
         raise KeyError("Source checkpoint has no model state")
 
     model, model_report = convert_state_dict(
-        source["model"], mapping, prototypes, seed, noise_scale
+        source["model"], mapping, prototypes, seed, noise_scale,
+        semantic_gate_init, semantic_gate_max,
     )
     ema_source = source.get("ema", {}).get("module", source["model"])
     ema, ema_report = convert_state_dict(
-        ema_source, mapping, prototypes, seed, noise_scale
+        ema_source, mapping, prototypes, seed, noise_scale,
+        semantic_gate_init, semantic_gate_max,
     )
     output = {
         "date": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -250,6 +268,8 @@ def convert_checkpoint(
             "target_class_names": names,
             "seed": int(seed),
             "aircraft_centroid_noise_scale": float(noise_scale),
+            "semantic_gate_init": float(semantic_gate_init),
+            "semantic_gate_max": float(semantic_gate_max),
             "semantic_prototypes_sha256": sha256_file(prototypes_path),
             "semantic_prompts_sha256": sha256_file(prompts_path),
         },
@@ -292,6 +312,8 @@ def parse_args():
     parser.add_argument("--semantic-prompts", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=3407)
     parser.add_argument("--aircraft-noise-scale", type=float, default=0.01)
+    parser.add_argument("--semantic-gate-init", type=float, default=0.05)
+    parser.add_argument("--semantic-gate-max", type=float, default=0.50)
     return parser.parse_args()
 
 
@@ -305,6 +327,8 @@ def main():
         args.semantic_prompts,
         seed=args.seed,
         noise_scale=args.aircraft_noise_scale,
+        semantic_gate_init=args.semantic_gate_init,
+        semantic_gate_max=args.semantic_gate_max,
     )
     print(json.dumps(report, indent=2, ensure_ascii=False))
 

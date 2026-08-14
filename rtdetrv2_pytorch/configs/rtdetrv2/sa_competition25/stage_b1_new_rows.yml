@@ -1,6 +1,6 @@
 __include__: ['./base.yml', './semantic.yml']
 
-tuning: ${SA_COMPETITION_INIT_CHECKPOINT}
+tuning: ./output/competition25/stage_a_semantic_alignment/last.pth
 output_dir: ./output/competition25/stage_b1_new_rows
 epoches: 5
 checkpoint_freq: 1
@@ -10,8 +10,11 @@ SARoutedRTDETR:
   predicted_route_probability: 0.0
   trainable_parameter_patterns:
     - 'experts\..*\.(?:enc_score_head|dec_score_head|denoising_class_embed)'
-    - 'experts\.x\.decoder\.(?:dec_semantic_proj|semantic_gate)'
+    - 'experts\.x\.decoder\.dec_semantic_proj'
   trainable_class_rows: [2, 7, 9, 14, 18, 21]
+
+SARoutedRTDETRCriterion:
+  semantic_alignment_loss_weight: 1.0
 
 optimizer:
   type: AdamW

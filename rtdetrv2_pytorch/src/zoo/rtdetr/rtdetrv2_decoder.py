@@ -327,6 +327,7 @@ class RTDETRTransformerv2(nn.Module):
                  semantic_gate_init=0.01,
                  semantic_gate_max=0.50,
                  semantic_temperature=0.07,
+                 semantic_center_logits=False,
                  semantic_share_projection=False,
                  semantic_projection_seed=3407):
         super().__init__()
@@ -349,12 +350,14 @@ class RTDETRTransformerv2(nn.Module):
         self.semantic_classifier_enabled = bool(semantic_classifier_enabled)
         self.semantic_gate_max = float(semantic_gate_max)
         self.semantic_temperature = float(semantic_temperature)
+        self.semantic_center_logits = bool(semantic_center_logits)
         self.semantic_share_projection = bool(semantic_share_projection)
         self.semantic_gate_override = None
         self.semantic_diagnostics = {}
         self.semantic_last_base_logits = {}
         self.semantic_last_fused_logits = {}
         self.semantic_last_bboxes = None
+        self.semantic_training_logits = {}
         if self.semantic_classifier_enabled:
             if not semantic_prototype_path:
                 raise ValueError(
@@ -502,9 +505,18 @@ class RTDETRTransformerv2(nn.Module):
             0 if self.semantic_share_projection else layer_index
         ]
         visual = F.normalize(projection(query), dim=-1)
-        semantic_logits = torch.matmul(
+        semantic_cosine = torch.matmul(
             visual, self.semantic_prototypes.transpose(0, 1)
-        ) / self.semantic_temperature
+        )
+        if self.semantic_center_logits:
+            semantic_cosine = semantic_cosine - semantic_cosine.mean(
+                dim=-1, keepdim=True
+            )
+        semantic_logits = semantic_cosine / self.semantic_temperature
+        if self.training:
+            # Keep a differentiable, gate-independent path for explicit
+            # visual/text alignment supervision in the routed criterion.
+            self.semantic_training_logits[layer_index] = semantic_logits
         gate = self.semantic_gate_values()[layer_index]
         residual = gate * semantic_logits
         fused = base_logits + residual
@@ -692,6 +704,7 @@ class RTDETRTransformerv2(nn.Module):
         self.semantic_last_base_logits = {}
         self.semantic_last_fused_logits = {}
         self.semantic_last_bboxes = None
+        self.semantic_training_logits = {}
         # input projection and embedding
         memory, spatial_shapes = self._get_encoder_input(feats)
         
@@ -728,11 +741,25 @@ class RTDETRTransformerv2(nn.Module):
         if self.semantic_classifier_enabled:
             self.semantic_last_bboxes = out_bboxes.detach()
 
+        semantic_logits = None
+        if self.semantic_classifier_enabled and self.training:
+            semantic_logits = torch.stack([
+                self.semantic_training_logits[layer_index]
+                for layer_index in range(out_logits.shape[0])
+            ])
+
         if self.training and dn_meta is not None:
             dn_out_bboxes, out_bboxes = torch.split(out_bboxes, dn_meta['dn_num_split'], dim=2)
             dn_out_logits, out_logits = torch.split(out_logits, dn_meta['dn_num_split'], dim=2)
+            if semantic_logits is not None:
+                _, semantic_logits = torch.split(
+                    semantic_logits, dn_meta['dn_num_split'], dim=2
+                )
 
         out = {'pred_logits': out_logits[-1], 'pred_boxes': out_bboxes[-1]}
+        if semantic_logits is not None:
+            out['semantic_logits'] = semantic_logits[-1]
+            out['semantic_aux_logits'] = list(semantic_logits[:-1])
 
         if self.training and self.aux_loss:
             out['aux_outputs'] = self._set_aux_loss(out_logits[:-1], out_bboxes[:-1])

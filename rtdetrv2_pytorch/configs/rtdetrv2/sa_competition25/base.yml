@@ -80,6 +80,7 @@ SARoutedRTDETRCriterion:
   detection_loss_weight: 1.0
   expert_loss_reduction: equal
   expert_loss_weights: [1.0, 1.0, 1.0]
+  semantic_alignment_loss_weight: 0.3
 
 # Competition routing labels are tied to the fixed 640 input geometry.
 train_dataloader:

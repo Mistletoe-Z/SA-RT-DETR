@@ -12,6 +12,9 @@ SARoutedRTDETR:
     - 'experts\..*\.(?:enc_score_head|dec_score_head|denoising_class_embed)'
     - 'experts\.x\.decoder\.(?:dec_semantic_proj|semantic_gate)'
 
+SARoutedRTDETRCriterion:
+  semantic_alignment_loss_weight: 0.5
+
 optimizer:
   type: AdamW
   params:
