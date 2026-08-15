@@ -1,7 +1,7 @@
 __include__: ['./base.yml', './semantic.yml']
 
-tuning: ./output/competition25/stage_c_oracle_experts/best.pth
-output_dir: ./output/competition25/stage_d1_unfreeze_c5
+tuning: ./output/competition25_xll/stage_c_oracle_experts/best.pth
+output_dir: ./output/competition25_xll/stage_d1_unfreeze_c5
 epoches: 30
 
 SARoutedRTDETR:

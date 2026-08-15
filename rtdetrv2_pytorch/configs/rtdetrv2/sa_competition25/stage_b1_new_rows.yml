@@ -1,7 +1,7 @@
 __include__: ['./base.yml', './semantic.yml']
 
-tuning: ./output/competition25/stage_a_semantic_alignment/last.pth
-output_dir: ./output/competition25/stage_b1_new_rows
+tuning: ./output/competition25_xll/stage_a_semantic_alignment/last.pth
+output_dir: ./output/competition25_xll/stage_b1_new_rows
 epoches: 5
 checkpoint_freq: 1
 

@@ -1,4 +1,15 @@
-# SA competition-25 adaptation
+# SA competition-25 adaptation (XLL)
+
+This branch uses an XLL expert layout: the M expert is intentionally
+architecturally identical to L. It is not checkpoint-compatible with the
+former compact-M XLM layout. Convert an existing 25-class XLM checkpoint
+before beginning a new XLL training chain:
+
+```bash
+python tools/convert_competition25_xlm_to_xll.py \
+  --source /path/to/best_comp25_init.pth \
+  --output /path/to/best_comp25_xll_init.pth
+```
 
 Run from `rtdetrv2_pytorch`. The repository contains no workstation-specific
 dataset or checkpoint paths.
@@ -6,8 +17,8 @@ dataset or checkpoint paths.
 Required environment variables:
 
 - `SA_COMPETITION_DATA_ROOT`: directory containing `bin_1_2_3`.
-- `SA_COMPETITION_INIT_CHECKPOINT`: converted 25-class initialization used by
-  stage B1.
+- `SA_COMPETITION_INIT_CHECKPOINT`: converted XLL initialization used by
+  Stage A.
 
 Required semantic assets:
 
@@ -28,13 +39,13 @@ python tools/convert_sa_checkpoint_31_to_comp25.py \
 The converter also resets the inherited semantic gate to `0.05` because the
 old suppressed gate was learned against a different 31-class prototype space,
 and writes `checkpoints/sa_competition25_init.manifest.json`.
-Review this manifest before training; it records input/output hashes and every
-target-to-source class mapping. Then export the two environment variables and
-start the semantic alignment warmup:
+Review the 31-to-25 manifest and the XLM-to-XLL manifest before training.
+Then export the two environment variables and start the semantic alignment
+warmup:
 
 ```bash
 export SA_COMPETITION_DATA_ROOT=/path/to/dataset_root
-export SA_COMPETITION_INIT_CHECKPOINT=checkpoints/sa_competition25_init.pth
+export SA_COMPETITION_INIT_CHECKPOINT=checkpoints/best_comp25_xll_init.pth
 python tools/train.py -c configs/rtdetrv2/sa_competition25/stage_a_semantic_alignment.yml
 ```
 

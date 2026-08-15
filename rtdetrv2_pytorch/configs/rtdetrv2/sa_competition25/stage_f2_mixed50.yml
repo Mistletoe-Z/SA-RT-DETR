@@ -1,4 +1,4 @@
 __include__: ['./stage_f1_mixed25.yml']
-tuning: ./output/competition25/stage_f1_mixed25/best.pth
-output_dir: ./output/competition25/stage_f2_mixed50
+tuning: ./output/competition25_xll/stage_f1_mixed25/best.pth
+output_dir: ./output/competition25_xll/stage_f2_mixed50
 SARoutedRTDETR: {predicted_route_probability: 0.50}

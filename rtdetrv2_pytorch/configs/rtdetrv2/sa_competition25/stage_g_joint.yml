@@ -1,7 +1,7 @@
 __include__: ['./base.yml', './semantic.yml']
 
-tuning: ./output/competition25/stage_f3_mixed75/best.pth
-output_dir: ./output/competition25/stage_g_joint
+tuning: ./output/competition25_xll/stage_f3_mixed75/best.pth
+output_dir: ./output/competition25_xll/stage_g_joint
 epoches: 25
 
 SARoutedRTDETR:

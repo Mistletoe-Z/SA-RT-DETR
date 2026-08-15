@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the 25-class SA competition adaptation stages serially on one GPU.
+# Run the 25-class XLL competition adaptation stages serially on one GPU.
 
 set -euo pipefail
 
@@ -7,10 +7,10 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 cd "${PROJECT_DIR}"
 
-# These defaults describe the current workstation.  Override them at launch
-# time when moving the project or data; project YAML files remain portable.
-export SA_COMPETITION_DATA_ROOT="${SA_COMPETITION_DATA_ROOT:-/mnt/sda/tzb/data/数据集_8_2_recovered_3_sep_aug_v1}"
-export SA_COMPETITION_INIT_CHECKPOINT="${SA_COMPETITION_INIT_CHECKPOINT:-/mnt/sda/tzb/SA-RT-DETRv2/WordEmbedding/checkpoints/best_comp25_init.pth}"
+# Dataset and checkpoint locations belong to the owning server, never to the
+# repository.  The supplied initialization must already be an XLL checkpoint.
+: "${SA_COMPETITION_DATA_ROOT:?Set SA_COMPETITION_DATA_ROOT before launch}"
+: "${SA_COMPETITION_INIT_CHECKPOINT:?Set SA_COMPETITION_INIT_CHECKPOINT to an XLL checkpoint before launch}"
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
 
 CONDA_BIN="${CONDA_BIN:-/home/ices/miniconda3/bin/conda}"
@@ -54,17 +54,17 @@ stages=(
 # Each entry is the checkpoint required by the following stage, except the
 # final entry, which verifies that Stage G itself completed.
 expected_checkpoints=(
-    ./output/competition25/stage_a_semantic_alignment/last.pth
-    ./output/competition25/stage_b1_new_rows/best.pth
-    ./output/competition25/stage_b2_all_class_heads/best.pth
-    ./output/competition25/stage_c_oracle_experts/best.pth
-    ./output/competition25/stage_d1_unfreeze_c5/best.pth
-    ./output/competition25/stage_d2_unfreeze_c4_c5/best.pth
-    ./output/competition25/stage_e_router/best.pth
-    ./output/competition25/stage_f1_mixed25/best.pth
-    ./output/competition25/stage_f2_mixed50/best.pth
-    ./output/competition25/stage_f3_mixed75/best.pth
-    ./output/competition25/stage_g_joint/last.pth
+    ./output/competition25_xll/stage_a_semantic_alignment/last.pth
+    ./output/competition25_xll/stage_b1_new_rows/best.pth
+    ./output/competition25_xll/stage_b2_all_class_heads/best.pth
+    ./output/competition25_xll/stage_c_oracle_experts/best.pth
+    ./output/competition25_xll/stage_d1_unfreeze_c5/best.pth
+    ./output/competition25_xll/stage_d2_unfreeze_c4_c5/best.pth
+    ./output/competition25_xll/stage_e_router/best.pth
+    ./output/competition25_xll/stage_f1_mixed25/best.pth
+    ./output/competition25_xll/stage_f2_mixed50/best.pth
+    ./output/competition25_xll/stage_f3_mixed75/best.pth
+    ./output/competition25_xll/stage_g_joint/last.pth
 )
 
 if [[ "${#stages[@]}" -ne "${#expected_checkpoints[@]}" ]]; then
@@ -82,7 +82,7 @@ for index in "${!stages[@]}"; do
     stage="${stages[$index]}"
     config="configs/rtdetrv2/sa_competition25/${stage}.yml"
     require_path "${config}"
-    stage_output="./output/competition25/${stage}"
+    stage_output="./output/competition25_xll/${stage}"
     if [[ -d "${stage_output}" ]] && find "${stage_output}" -maxdepth 1 -type f -name "*.pth" -print -quit | grep -q .; then
         echo "Refusing to overwrite existing checkpoint in ${stage_output}" >&2
         exit 1

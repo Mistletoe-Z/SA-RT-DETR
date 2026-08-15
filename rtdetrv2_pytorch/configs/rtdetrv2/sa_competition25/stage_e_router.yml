@@ -1,7 +1,7 @@
 __include__: ['./base.yml', './semantic.yml']
 
-tuning: ./output/competition25/stage_d2_unfreeze_c4_c5/best.pth
-output_dir: ./output/competition25/stage_e_router
+tuning: ./output/competition25_xll/stage_d2_unfreeze_c4_c5/best.pth
+output_dir: ./output/competition25_xll/stage_e_router
 epoches: 40
 
 SARoutedRTDETR:
