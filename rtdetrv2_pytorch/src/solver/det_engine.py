@@ -273,6 +273,12 @@ def compute_competition_detection_metrics(
         f"det_class_{name}": values
         for name, values in per_class.items()
     }
+    # Raw class counters are useful for support-aware specialist metrics and
+    # for explicitly penalizing predictions of classes absent from a bucket.
+    for name in ("tp", "fp", "fn"):
+        metrics[f"det_class_{name}"] = [
+            int(total[name]) for total in totals
+        ]
     groups = _normalize_competition_groups(
         competition_groups, num_classes
     )

@@ -5,6 +5,7 @@ from ._solver import BaseSolver
 from .clas_solver import ClasSolver
 from .det_solver import DetSolver
 from .expert_adapt_solver import ExpertAdaptSolver
+from .competition25_expert_solver import Competition25ExpertSolver
 from .m_expert_refine_solver import MExpertRefineSolver
 from .m_expert_output_distill_solver import MExpertOutputDistillSolver
 from .expert_refine_solver import ExpertRefineSolver
@@ -18,6 +19,7 @@ TASKS: Dict[str, BaseSolver] = {
     'classification': ClasSolver,
     'detection': DetSolver,
     'expert_adaptation': ExpertAdaptSolver,
+    'competition25_expert_adaptation': Competition25ExpertSolver,
     'm_expert_refinement': MExpertRefineSolver,
     'm_expert_output_distillation': MExpertOutputDistillSolver,
     'expert_refinement': ExpertRefineSolver,
