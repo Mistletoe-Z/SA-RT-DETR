@@ -1,0 +1,28 @@
+__include__: [
+  './base.yml',
+  '../../dataset/sa_competition25_expert_m.yml',
+]
+
+output_dir: ./output/competition25_expert_parallel/m_bin3
+epoches: 80
+selection_min_epochs: 40
+selection_patience: 20
+
+SAExpertAdaptRTDETR:
+  fixed_expert: m
+
+SAExpertAdaptCriterion:
+  expert_name: m
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.m)(?=.*(?:enc_score_head|dec_score_head|denoising_class_embed)).*$', lr: 0.0001, name: m_class_heads}
+    - {params: '^(?=.*experts\.m)(?!.*(?:enc_score_head|dec_score_head|denoising_class_embed))(?=.*(?:norm|bn)).*$', lr: 0.00005, weight_decay: 0., name: m_norm}
+    - {params: '^(?=.*experts\.m)(?!.*(?:enc_score_head|dec_score_head|denoising_class_embed|norm|bn)).*$', lr: 0.00005, name: m_main}
+  lr: 0.00005
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 80, eta_min: 0.000003}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}

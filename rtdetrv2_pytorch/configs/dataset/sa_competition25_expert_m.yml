@@ -1,0 +1,59 @@
+__include__: ['../competition/sa_competition25.yml']
+
+task: competition25_expert_adaptation
+remap_mscoco_category: False
+
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/train/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/annotations/instances_train.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: RandomPhotometricDistort, p: 0.5}
+        - {type: RandomHorizontalFlip}
+        - {type: Resize, size: [640, 640]}
+        - {type: SanitizeBoundingBoxes, min_size: 1}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+        - {type: ConvertBoxes, fmt: cxcywh, normalize: true}
+  sampler:
+    type: Competition25ExpertSampler
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/annotations/instances_train.json
+    num_samples: 1600
+    seed: 3407
+    class_balance_power: 0.5
+    max_weight_ratio: 4.0
+  shuffle: False
+  total_batch_size: 16
+  num_workers: 8
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/val/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/annotations/instances_val.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: Resize, size: [640, 640]}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+  shuffle: False
+  total_batch_size: 32
+  num_workers: 8
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+
+evaluator:
+  type: CocoEvaluator
+  iou_types: ['bbox']
