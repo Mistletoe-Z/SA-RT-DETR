@@ -12,6 +12,7 @@ train_dataloader:
     return_masks: False
     transforms:
       type: Compose
+      policy: ~
       ops:
         - {type: RandomPhotometricDistort, p: 0.5}
         - {type: RandomHorizontalFlip}
