@@ -5,6 +5,7 @@ import torch.nn as nn
 
 from src.zoo.rtdetr.rtdetrv2_decoder import RTDETRTransformerv2
 from src.zoo.rtdetr.sa_expert_adapt_criterion import SAExpertAdaptCriterion
+from src.zoo.rtdetr.sa_expert_adapt_rtdetr import SAExpertAdaptRTDETR
 from src.solver.det_engine import train_one_epoch
 
 
@@ -64,6 +65,12 @@ class _TwoBatchLoader:
     def __iter__(self):
         yield torch.tensor([1.0]), [{"value": torch.tensor(0.0)}]
         yield torch.tensor([3.0]), [{"value": torch.tensor(0.0)}]
+
+
+class _TinyModule(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.weight = nn.Parameter(torch.tensor(1.0))
 
 
 class FSCH2HybridMatchingTest(unittest.TestCase):
@@ -168,6 +175,22 @@ class FSCH2HybridMatchingTest(unittest.TestCase):
         )
         # Averaged gradients: (2 + 18) / 2 = 10, hence 1 - .1*10 = 0.
         self.assertAlmostEqual(float(model.weight), 0.0, places=6)
+
+    def test_backbone_tuning_is_explicit_and_router_stays_frozen(self):
+        backbone = _TinyModule()
+        router = _TinyModule()
+        model = SAExpertAdaptRTDETR(
+            backbone, router,
+            _TinyModule(), _TinyModule(),
+            _TinyModule(), _TinyModule(),
+            _TinyModule(), _TinyModule(),
+            fixed_expert="x", train_backbone=True,
+        )
+        model.train()
+        self.assertTrue(backbone.weight.requires_grad)
+        self.assertTrue(backbone.training)
+        self.assertFalse(router.weight.requires_grad)
+        self.assertFalse(router.training)
 
 
 if __name__ == "__main__":

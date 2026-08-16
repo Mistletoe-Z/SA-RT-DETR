@@ -11,7 +11,7 @@ __all__ = ["SAExpertAdaptRTDETR"]
 
 @register()
 class SAExpertAdaptRTDETR(nn.Module):
-    """Run one expert behind a frozen backbone without calling SA routing."""
+    """Run one expert with a frozen router and optional backbone tuning."""
 
     __inject__ = [
         "backbone", "sa_router", "x_encoder", "x_decoder",
@@ -21,7 +21,7 @@ class SAExpertAdaptRTDETR(nn.Module):
 
     def __init__(
         self, backbone, sa_router, x_encoder, x_decoder, l_encoder, l_decoder,
-        m_encoder, m_decoder, fixed_expert,
+        m_encoder, m_decoder, fixed_expert, train_backbone=False,
     ):
         super().__init__()
         if fixed_expert not in self.route_names:
@@ -31,6 +31,7 @@ class SAExpertAdaptRTDETR(nn.Module):
             )
         self.fixed_expert = fixed_expert
         self.fixed_route_id = self.route_names.index(fixed_expert)
+        self.train_backbone = bool(train_backbone)
         self.backbone = backbone
         self.sa_router = sa_router
         self.experts = nn.ModuleDict({
@@ -38,7 +39,7 @@ class SAExpertAdaptRTDETR(nn.Module):
             "l": RTDETRExpert(l_encoder, l_decoder),
             "m": RTDETRExpert(m_encoder, m_decoder),
         })
-        self._set_trainable(self.backbone, False)
+        self._set_trainable(self.backbone, self.train_backbone)
         self._set_trainable(self.sa_router, False)
         for name, expert in self.experts.items():
             self._set_trainable(expert, name == self.fixed_expert)
@@ -49,9 +50,10 @@ class SAExpertAdaptRTDETR(nn.Module):
             parameter.requires_grad = trainable
 
     def train(self, mode=True):
-        """Keep frozen modules in eval mode, including BN statistics."""
+        """Keep router and inactive experts frozen during adaptation."""
         super().train(mode)
-        self.backbone.eval()
+        if not self.train_backbone:
+            self.backbone.eval()
         self.sa_router.eval()
         for name, expert in self.experts.items():
             if name != self.fixed_expert:
