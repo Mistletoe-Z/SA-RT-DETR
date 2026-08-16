@@ -1,0 +1,42 @@
+__include__: [
+  '../sa_competition25_expert_parallel/base.yml',
+  '../../dataset/sa_competition25_expert_x.yml',
+]
+
+# Isolated FSC exposure experiment: no H-DETR auxiliary query branch.
+output_dir: ./output/competition25_fsc_sampler60
+tuning: ${SA_COMPETITION_FSC_SAMPLER_INIT}
+epoches: 24
+selection_min_epochs: 12
+selection_patience: 8
+selection_focus_class_id: 24
+selection_group_f1_max_drop: {aircraft: 0.005, ship: 0.010}
+
+SAExpertAdaptRTDETR:
+  fixed_expert: x
+  x_decoder:
+    hybrid_matching_enabled: false
+
+SAExpertAdaptCriterion:
+  expert_name: x
+  hybrid_matching_enabled: false
+
+train_dataloader:
+  sampler:
+    focus_fraction: 0.60
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.x\.decoder\.semantic_gate$).*$', lr: 0.000005, weight_decay: 0., name: x_gate}
+    - {params: '^(?=.*experts\.x\.decoder\.dec_semantic_proj\.).*$', lr: 0.000020, name: x_semantic_projection}
+    - {params: '^(?=.*experts\.x)(?=.*(?:enc_score_head|dec_score_head|denoising_class_embed)).*$', lr: 0.000050, name: x_class_heads}
+    - {params: '^(?=.*experts\.x)(?!.*(?:semantic_gate|dec_semantic_proj|enc_score_head|dec_score_head|denoising_class_embed))(?=.*(?:norm|bn)).*$', lr: 0.000010, weight_decay: 0., name: x_norm}
+    - {params: '^(?=.*experts\.x)(?!.*(?:semantic_gate|dec_semantic_proj|enc_score_head|dec_score_head|denoising_class_embed|norm|bn)).*$', lr: 0.000010, name: x_main}
+  lr: 0.000010
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 24, eta_min: 0.000001}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 200}
+
