@@ -1,0 +1,30 @@
+__include__: [
+  './base.yml',
+  '../../dataset/sa_competition25_expert_l_bin3.yml',
+]
+
+output_dir: ./output/competition25_xl_expert_parallel/l_bin3
+epoches: 80
+selection_min_epochs: 40
+selection_patience: 20
+
+SAExpertAdaptRTDETR:
+  fixed_expert: m
+
+SAExpertAdaptCriterion:
+  expert_name: m
+
+optimizer:
+  type: AdamW
+  params:
+    # The XLL bin3 L-capacity expert intentionally retains checkpoint namespace
+    # experts.m so that route id 2 and all existing XLL checkpoints stay stable.
+    - {params: '^(?=.*experts\.m)(?=.*(?:enc_score_head|dec_score_head|denoising_class_embed)).*$', lr: 0.0001, name: l_bin3_class_heads}
+    - {params: '^(?=.*experts\.m)(?!.*(?:enc_score_head|dec_score_head|denoising_class_embed))(?=.*(?:norm|bn)).*$', lr: 0.00005, weight_decay: 0., name: l_bin3_norm}
+    - {params: '^(?=.*experts\.m)(?!.*(?:enc_score_head|dec_score_head|denoising_class_embed|norm|bn)).*$', lr: 0.00005, name: l_bin3_main}
+  lr: 0.00005
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 80, eta_min: 0.000003}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}

@@ -63,13 +63,13 @@ SAExpertAdaptRTDETR:
     type: HybridEncoder
     in_channels: [512, 1024, 2048]
     hidden_dim: 256
-    expansion: 0.5
+    # XLL keeps an independent bin3 namespace, but gives it full L capacity.
+    expansion: 1.0
   m_decoder:
     type: RTDETRTransformerv2
     feat_channels: [256, 256, 256]
     hidden_dim: 256
     num_layers: 6
-    eval_idx: 2
 
 SAExpertAdaptCriterion:
   detection_criterion: RTDETRCriterionv2

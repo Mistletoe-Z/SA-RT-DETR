@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge independently adapted X and M experts into the Stage-G base."""
+"""Merge X and XLL's independent bin3 L-capacity expert into Stage-G."""
 
 import argparse
 import copy
@@ -15,7 +15,10 @@ def arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
     parser.add_argument("--x", required=True)
-    parser.add_argument("--m", required=True)
+    parser.add_argument(
+        "--l-bin3", dest="l_bin3", required=True,
+        help="Checkpoint trained on bin3; stored under XLL namespace experts.m",
+    )
     parser.add_argument("--output", required=True)
     return parser.parse_args()
 
@@ -57,13 +60,13 @@ def main():
     paths = {name: Path(value).resolve() for name, value in vars(args).items()}
     if paths["output"].exists():
         raise FileExistsError(f"Refusing to overwrite {paths['output']}")
-    for name in ("base", "x", "m"):
+    for name in ("base", "x", "l_bin3"):
         if not paths[name].is_file():
             raise FileNotFoundError(paths[name])
 
     checkpoints = {
         name: torch.load(paths[name], map_location="cpu", weights_only=False)
-        for name in ("base", "x", "m")
+        for name in ("base", "x", "l_bin3")
     }
     merged = {
         "date": datetime.now().isoformat(),
@@ -77,8 +80,8 @@ def main():
         copied[f"{state_key}.x"] = replace_namespace(
             target, module_state(checkpoints["x"], state_key), "experts.x."
         )
-        copied[f"{state_key}.m"] = replace_namespace(
-            target, module_state(checkpoints["m"], state_key), "experts.m."
+        copied[f"{state_key}.l_bin3"] = replace_namespace(
+            target, module_state(checkpoints["l_bin3"], state_key), "experts.m."
         )
 
     paths["output"].parent.mkdir(parents=True, exist_ok=True)
@@ -87,7 +90,12 @@ def main():
         "created_at": merged["date"],
         "base": {"path": str(paths["base"]), "sha256": sha256(paths["base"])},
         "x": {"path": str(paths["x"]), "sha256": sha256(paths["x"])},
-        "m": {"path": str(paths["m"]), "sha256": sha256(paths["m"])},
+        "l_bin3": {
+            "path": str(paths["l_bin3"]),
+            "sha256": sha256(paths["l_bin3"]),
+            "checkpoint_namespace": "experts.m.*",
+            "architecture": "full L-capacity XLL bin3 expert",
+        },
         "output": {
             "path": str(paths["output"]),
             "sha256": sha256(paths["output"]),

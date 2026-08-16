@@ -3,7 +3,7 @@ __include__: [
   '../../dataset/sa_competition25_expert_x.yml',
 ]
 
-output_dir: ./output/competition25_expert_parallel/x_bin1
+output_dir: ./output/competition25_xl_expert_parallel/x_bin1
 epoches: 60
 selection_min_epochs: 30
 selection_patience: 15

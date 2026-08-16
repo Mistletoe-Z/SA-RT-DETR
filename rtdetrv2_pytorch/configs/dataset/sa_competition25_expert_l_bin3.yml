@@ -1,5 +1,7 @@
 __include__: ['../competition/sa_competition25.yml']
 
+# XLL route id 2: independent full-L-capacity expert stored as experts.m.
+
 task: competition25_expert_adaptation
 remap_mscoco_category: False
 

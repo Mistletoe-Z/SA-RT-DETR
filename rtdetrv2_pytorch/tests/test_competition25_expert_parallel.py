@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 from src.data.competition25_expert_sampler import Competition25ExpertSampler
 from src.solver.competition25_expert_solver import active_group_metrics
 
@@ -58,6 +60,29 @@ class ActiveGroupMetricTest(unittest.TestCase):
         self.assertAlmostEqual(result["det_active_overall_f1"], 0.6625)
         self.assertEqual(result["det_absent_class_ids"], [0])
         self.assertEqual(result["det_absent_class_fp"], 3)
+
+
+class XLLExpertConfigTest(unittest.TestCase):
+    def test_bin3_expert_keeps_m_namespace_with_full_l_capacity(self):
+        root = Path(__file__).resolve().parents[1]
+        base = yaml.safe_load((
+            root / "configs/rtdetrv2/sa_competition25_expert_parallel/base.yml"
+        ).read_text(encoding="utf-8"))
+        model = base["SAExpertAdaptRTDETR"]
+        self.assertEqual(model["m_encoder"]["hidden_dim"], 256)
+        self.assertEqual(model["m_encoder"]["expansion"], 1.0)
+        self.assertEqual(model["m_decoder"]["num_layers"], 6)
+        self.assertNotIn("eval_idx", model["m_decoder"])
+
+        train = yaml.safe_load((
+            root / "configs/rtdetrv2/sa_competition25_expert_parallel/"
+            "train_l_bin3.yml"
+        ).read_text(encoding="utf-8"))
+        self.assertEqual(train["SAExpertAdaptRTDETR"]["fixed_expert"], "m")
+        self.assertEqual(train["SAExpertAdaptCriterion"]["expert_name"], "m")
+        patterns = "\n".join(group["params"] for group in train["optimizer"]["params"])
+        self.assertIn("experts\\.m", patterns)
+        self.assertNotIn("experts\\.l", patterns)
 
 
 if __name__ == "__main__":
