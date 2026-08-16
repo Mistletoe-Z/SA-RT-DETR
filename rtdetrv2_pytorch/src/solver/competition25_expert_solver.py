@@ -84,7 +84,21 @@ class Competition25ExpertSolver(BaseSolver):
         return stats, evaluator
 
     @staticmethod
-    def _better(candidate, best, min_delta):
+    def _better(candidate, best, min_delta, focus_class_id=None):
+        if focus_class_id is not None:
+            class_f1 = _vector(candidate["det_class_f1"])[focus_class_id]
+            class_recall = _vector(candidate["det_class_recall"])[focus_class_id]
+            class_fdr = _vector(candidate["det_class_fdr"])[focus_class_id]
+            previous_f1 = float(best["det_focus_f1"])
+            if class_f1 > previous_f1 + min_delta:
+                return True
+            if abs(class_f1 - previous_f1) <= min_delta:
+                previous_recall = float(best["det_focus_recall"])
+                if class_recall > previous_recall + min_delta:
+                    return True
+                if abs(class_recall - previous_recall) <= min_delta:
+                    return class_fdr < float(best["det_focus_fdr"]) - min_delta
+            return False
         current = float(candidate["det_active_overall_f1"])
         previous = float(best["det_active_overall_f1"])
         if current > previous + min_delta:
@@ -100,8 +114,8 @@ class Competition25ExpertSolver(BaseSolver):
         return False
 
     @staticmethod
-    def _compact(stats, epoch):
-        return {
+    def _compact(stats, epoch, focus_class_id=None):
+        compact = {
             "epoch": int(epoch),
             "det_active_overall_precision": float(
                 stats["det_active_overall_precision"]
@@ -115,6 +129,16 @@ class Competition25ExpertSolver(BaseSolver):
             "det_active_overall_f1": float(stats["det_active_overall_f1"]),
             "det_absent_class_fp": int(stats["det_absent_class_fp"]),
         }
+        if focus_class_id is not None:
+            compact.update({
+                "det_focus_class_id": int(focus_class_id),
+                "det_focus_f1": _vector(stats["det_class_f1"])[focus_class_id],
+                "det_focus_recall": _vector(
+                    stats["det_class_recall"]
+                )[focus_class_id],
+                "det_focus_fdr": _vector(stats["det_class_fdr"])[focus_class_id],
+            })
+        return compact
 
     def _summary(self, path, epoch, train_stats, stats, eligible, saved_best):
         lines = [
@@ -180,12 +204,25 @@ class Competition25ExpertSolver(BaseSolver):
         )
         min_epochs = int(args.yaml_cfg.get("selection_min_epochs", args.epoches))
         patience = int(args.yaml_cfg.get("selection_patience", args.epoches))
+        focus_class_id = args.yaml_cfg.get("selection_focus_class_id")
+        if focus_class_id is not None:
+            focus_class_id = int(focus_class_id)
+        group_max_drop = {
+            str(name): float(value)
+            for name, value in args.yaml_cfg.get(
+                "selection_group_f1_max_drop", {}
+            ).items()
+        }
         print(f"number of trainable parameters: {n_parameters}")
         print("Evaluating epoch -1 initialization baseline")
         module = self.ema.module if self.ema else self.model
         baseline_stats, _ = self._evaluate(module)
         baseline_absent_fp = int(baseline_stats["det_absent_class_fp"])
-        best_stat = self._compact(baseline_stats, -1)
+        best_stat = self._compact(baseline_stats, -1, focus_class_id)
+        baseline_group_f1 = {
+            name: float(baseline_stats[f"det_active_{name}_f1"])
+            for name in group_max_drop
+        }
         if self.output_dir:
             dist_utils.save_on_master(
                 self.state_dict(), self.output_dir / "best.pth"
@@ -207,6 +244,9 @@ class Competition25ExpertSolver(BaseSolver):
                 ema=self.ema, scaler=self.scaler,
                 lr_warmup_scheduler=self.lr_warmup_scheduler,
                 writer=self.writer,
+                accumulation_steps=int(
+                    args.yaml_cfg.get("accumulation_steps", 1)
+                ),
             )
             if (
                 self.lr_warmup_scheduler is None
@@ -226,9 +266,16 @@ class Competition25ExpertSolver(BaseSolver):
             eligible = int(stats["det_absent_class_fp"]) <= (
                 baseline_absent_fp + max_absent_increase
             )
-            saved_best = eligible and self._better(stats, best_stat, min_delta)
+            eligible = eligible and all(
+                float(stats[f"det_active_{name}_f1"])
+                >= baseline_group_f1[name] - max_drop
+                for name, max_drop in group_max_drop.items()
+            )
+            saved_best = eligible and self._better(
+                stats, best_stat, min_delta, focus_class_id
+            )
             if saved_best:
-                best_stat = self._compact(stats, epoch)
+                best_stat = self._compact(stats, epoch, focus_class_id)
                 last_improved_epoch = epoch
                 if self.output_dir:
                     dist_utils.save_on_master(
@@ -236,7 +283,11 @@ class Competition25ExpertSolver(BaseSolver):
                     )
             stats["selection_eligible"] = eligible
             stats["selection_saved_best"] = saved_best
-            stats["selection_metric"] = "det_active_overall_f1"
+            stats["selection_metric"] = (
+                f"det_class_{focus_class_id}_f1"
+                if focus_class_id is not None
+                else "det_active_overall_f1"
+            )
             print(f"best_stat: {best_stat}")
             log_stats = {
                 **{f"train_{key}": value for key, value in train_stats.items()},

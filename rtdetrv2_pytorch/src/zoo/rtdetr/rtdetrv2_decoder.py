@@ -329,7 +329,9 @@ class RTDETRTransformerv2(nn.Module):
                  semantic_temperature=0.07,
                  semantic_center_logits=False,
                  semantic_share_projection=False,
-                 semantic_projection_seed=3407):
+                 semantic_projection_seed=3407,
+                 hybrid_matching_enabled=False,
+                 hybrid_aux_num_queries=600):
         super().__init__()
         assert len(feat_channels) <= num_levels
         assert len(feat_strides) == len(feat_channels)
@@ -347,6 +349,10 @@ class RTDETRTransformerv2(nn.Module):
         self.num_layers = num_layers
         self.eval_spatial_size = eval_spatial_size
         self.aux_loss = aux_loss
+        self.hybrid_matching_enabled = bool(hybrid_matching_enabled)
+        self.hybrid_aux_num_queries = int(hybrid_aux_num_queries)
+        if self.hybrid_matching_enabled and self.hybrid_aux_num_queries <= 0:
+            raise ValueError("hybrid_aux_num_queries must be positive")
         self.semantic_classifier_enabled = bool(semantic_classifier_enabled)
         self.semantic_gate_max = float(semantic_gate_max)
         self.semantic_temperature = float(semantic_temperature)
@@ -668,6 +674,27 @@ class RTDETRTransformerv2(nn.Module):
             content = enc_topk_memory.detach()
             
         enc_topk_bbox_unact = enc_topk_bbox_unact.detach()
+
+        # H-DETR-style auxiliary queries are training-only and share every
+        # decoder/head parameter with the deployed one-to-one branch.  Select
+        # them independently from the same encoder proposals; deliberately do
+        # not exclude the main top-k, because the auxiliary branch should also
+        # start from the strongest proposals.
+        if self.training and self.hybrid_matching_enabled:
+            aux_memory, _, aux_bbox_unact = self._select_topk(
+                output_memory,
+                enc_outputs_logits,
+                enc_outputs_coord_unact,
+                self.hybrid_aux_num_queries,
+            )
+            if self.learn_query_content:
+                raise NotImplementedError(
+                    "hybrid matching currently requires dynamic query content"
+                )
+            content = torch.concat([content, aux_memory.detach()], dim=1)
+            enc_topk_bbox_unact = torch.concat([
+                enc_topk_bbox_unact, aux_bbox_unact.detach()
+            ], dim=1)
         
         if denoising_bbox_unact is not None:
             enc_topk_bbox_unact = torch.concat([denoising_bbox_unact, enc_topk_bbox_unact], dim=1)
@@ -710,16 +737,39 @@ class RTDETRTransformerv2(nn.Module):
         
         # prepare denoising training
         if self.training and self.num_denoising > 0:
+            matching_query_count = self.num_queries + (
+                self.hybrid_aux_num_queries
+                if self.hybrid_matching_enabled else 0
+            )
             denoising_logits, denoising_bbox_unact, attn_mask, dn_meta = \
                 get_contrastive_denoising_training_group(targets, \
                     self.num_classes, 
-                    self.num_queries, 
+                    matching_query_count,
                     self.denoising_class_embed, 
                     num_denoising=self.num_denoising, 
                     label_noise_ratio=self.label_noise_ratio, 
                     box_noise_scale=self.box_noise_scale, )
         else:
             denoising_logits, denoising_bbox_unact, attn_mask, dn_meta = None, None, None, None
+
+        # Prevent the deployed one-to-one query group and the training-only
+        # one-to-many group from communicating through decoder self-attention.
+        if self.training and self.hybrid_matching_enabled:
+            dn_count = 0 if dn_meta is None else dn_meta['dn_num_split'][0]
+            total_queries = (
+                dn_count + self.num_queries + self.hybrid_aux_num_queries
+            )
+            if attn_mask is None:
+                attn_mask = torch.zeros(
+                    (total_queries, total_queries),
+                    dtype=torch.bool,
+                    device=memory.device,
+                )
+            main_start = dn_count
+            main_end = main_start + self.num_queries
+            aux_end = main_end + self.hybrid_aux_num_queries
+            attn_mask[main_start:main_end, main_end:aux_end] = True
+            attn_mask[main_end:aux_end, main_start:main_end] = True
 
         init_ref_contents, init_ref_points_unact, enc_topk_bboxes_list, enc_topk_logits_list = \
             self._get_decoder_input(memory, spatial_shapes, denoising_logits, denoising_bbox_unact)
@@ -756,6 +806,25 @@ class RTDETRTransformerv2(nn.Module):
                     semantic_logits, dn_meta['dn_num_split'], dim=2
                 )
 
+        hybrid_out_logits = hybrid_out_bboxes = None
+        if self.training and self.hybrid_matching_enabled:
+            out_logits, hybrid_out_logits = torch.split(
+                out_logits,
+                [self.num_queries, self.hybrid_aux_num_queries],
+                dim=2,
+            )
+            out_bboxes, hybrid_out_bboxes = torch.split(
+                out_bboxes,
+                [self.num_queries, self.hybrid_aux_num_queries],
+                dim=2,
+            )
+            if semantic_logits is not None:
+                semantic_logits, _ = torch.split(
+                    semantic_logits,
+                    [self.num_queries, self.hybrid_aux_num_queries],
+                    dim=2,
+                )
+
         out = {'pred_logits': out_logits[-1], 'pred_boxes': out_bboxes[-1]}
         if semantic_logits is not None:
             out['semantic_logits'] = semantic_logits[-1]
@@ -769,6 +838,15 @@ class RTDETRTransformerv2(nn.Module):
             if dn_meta is not None:
                 out['dn_aux_outputs'] = self._set_aux_loss(dn_out_logits, dn_out_bboxes)
                 out['dn_meta'] = dn_meta
+
+        if hybrid_out_logits is not None:
+            out['hybrid_outputs'] = {
+                'pred_logits': hybrid_out_logits[-1],
+                'pred_boxes': hybrid_out_bboxes[-1],
+                'aux_outputs': self._set_aux_loss(
+                    hybrid_out_logits[:-1], hybrid_out_bboxes[:-1]
+                ),
+            }
 
         return out
 

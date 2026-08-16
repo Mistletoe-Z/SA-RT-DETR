@@ -1,0 +1,48 @@
+__include__: [
+  '../sa_competition25_expert_parallel/base.yml',
+  '../../dataset/sa_competition25_expert_x.yml',
+]
+
+output_dir: ./output/competition25_fsc_h2_k4
+tuning: ${SA_COMPETITION_H2_INIT}
+epoches: 36
+selection_min_epochs: 36
+selection_patience: 36
+selection_focus_class_id: 24
+selection_group_f1_max_drop: {aircraft: 0.005, ship: 0.010}
+accumulation_steps: 2
+
+SAExpertAdaptRTDETR:
+  fixed_expert: x
+  x_decoder:
+    hybrid_matching_enabled: true
+    hybrid_aux_num_queries: 600
+
+SAExpertAdaptCriterion:
+  expert_name: x
+  hybrid_matching_enabled: true
+  hybrid_focus_class_id: 24
+  hybrid_focus_repeat: 4
+  hybrid_other_repeat: 1
+  hybrid_loss_weight: 1.0
+
+train_dataloader:
+  total_batch_size: 8
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.x\.decoder\.semantic_gate$).*$', lr: 0.00001, weight_decay: 0., name: x_gate}
+    - {params: '^(?=.*experts\.x\.decoder\.dec_semantic_proj\.).*$', lr: 0.00005, name: x_semantic_projection}
+    - {params: '^(?=.*experts\.x)(?=.*(?:enc_score_head|dec_score_head|denoising_class_embed)).*$', lr: 0.00015, name: x_class_heads}
+    - {params: '^(?=.*experts\.x\.decoder\.(?:decoder|dec_bbox_head|query_pos_head))(?=.*(?:norm|bn)).*$', lr: 0.00005, weight_decay: 0., name: x_decoder_norm}
+    - {params: '^(?=.*experts\.x\.decoder\.(?:decoder|dec_bbox_head|query_pos_head))(?!.*(?:norm|bn)).*$', lr: 0.00005, name: x_decoder_main}
+    - {params: '^(?=.*experts\.x)(?!.*(?:semantic_gate|dec_semantic_proj|enc_score_head|dec_score_head|denoising_class_embed|decoder\.decoder|decoder\.dec_bbox_head|decoder\.query_pos_head))(?=.*(?:norm|bn)).*$', lr: 0.00003, weight_decay: 0., name: x_encoder_norm}
+    - {params: '^(?=.*experts\.x)(?!.*(?:semantic_gate|dec_semantic_proj|enc_score_head|dec_score_head|denoising_class_embed|decoder\.decoder|decoder\.dec_bbox_head|decoder\.query_pos_head|norm|bn)).*$', lr: 0.00003, name: x_encoder_main}
+  lr: 0.00003
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 36, eta_min: 0.000003}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 200}
+

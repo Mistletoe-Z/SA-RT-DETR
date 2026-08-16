@@ -459,6 +459,15 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
     ema :ModelEMA = kwargs.get('ema', None)
     scaler :GradScaler = kwargs.get('scaler', None)
     lr_warmup_scheduler :Warmup = kwargs.get('lr_warmup_scheduler', None)
+    accumulation_steps = int(kwargs.get('accumulation_steps', 1))
+    if accumulation_steps < 1:
+        raise ValueError("accumulation_steps must be positive")
+    if len(data_loader) % accumulation_steps:
+        raise ValueError(
+            f"data loader length {len(data_loader)} must be divisible by "
+            f"accumulation_steps={accumulation_steps}"
+        )
+    optimizer.zero_grad()
 
     for i, (samples, targets) in enumerate(metric_logger.log_every(data_loader, print_freq, header)):
         samples = samples.to(device)
@@ -474,34 +483,36 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
                 loss_dict = criterion(outputs, targets, **metas)
 
             loss = sum(loss_dict.values())
-            scaler.scale(loss).backward()
-            
-            if max_norm > 0:
-                scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
+            scaler.scale(loss / accumulation_steps).backward()
+            should_step = (i + 1) % accumulation_steps == 0
+            if should_step:
+                if max_norm > 0:
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
 
-            scaler.step(optimizer)
-            scaler.update()
-            optimizer.zero_grad()
+                scaler.step(optimizer)
+                scaler.update()
+                optimizer.zero_grad()
 
         else:
             outputs = model(samples, targets=targets)
             loss_dict = criterion(outputs, targets, **metas)
             
             loss : torch.Tensor = sum(loss_dict.values())
-            optimizer.zero_grad()
-            loss.backward()
-            
-            if max_norm > 0:
-                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
+            (loss / accumulation_steps).backward()
+            should_step = (i + 1) % accumulation_steps == 0
+            if should_step:
+                if max_norm > 0:
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm)
 
-            optimizer.step()
+                optimizer.step()
+                optimizer.zero_grad()
         
         # ema 
-        if ema is not None:
+        if ema is not None and should_step:
             ema.update(model)
 
-        if lr_warmup_scheduler is not None:
+        if lr_warmup_scheduler is not None and should_step:
             lr_warmup_scheduler.step()
 
         loss_dict_reduced = dist_utils.reduce_dict(loss_dict)
@@ -518,6 +529,13 @@ def train_one_epoch(model: torch.nn.Module, criterion: torch.nn.Module,
             group_name = param_group.get("name", f"group_{group_index}")
             metric_logger.update(**{
                 f"lr_{group_name}": param_group["lr"]
+            })
+
+        hybrid_diagnostics = getattr(criterion, "hybrid_diagnostics", {})
+        if hybrid_diagnostics:
+            metric_logger.update(**{
+                f"h2_{name}": value
+                for name, value in hybrid_diagnostics.items()
             })
 
         module = dist_utils.de_parallel(model)
