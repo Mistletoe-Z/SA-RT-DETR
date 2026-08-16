@@ -5,6 +5,7 @@ import torch.nn as nn
 
 from src.zoo.rtdetr.rtdetrv2_decoder import RTDETRTransformerv2
 from src.zoo.rtdetr.sa_expert_adapt_criterion import SAExpertAdaptCriterion
+from src.solver.det_engine import train_one_epoch
 
 
 class _CaptureDecoder(nn.Module):
@@ -39,6 +40,30 @@ class _RecordingCriterion(nn.Module):
             for target in targets
         ])
         return {"loss_vfl": outputs["pred_logits"].sum() * 0.0 + 1.0}
+
+
+class _ScalarModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.weight = nn.Parameter(torch.tensor(1.0))
+
+    def forward(self, samples, targets=None):
+        return self.weight * samples
+
+
+class _ScalarCriterion(nn.Module):
+    def forward(self, outputs, targets, **kwargs):
+        expected = torch.stack([target["value"] for target in targets])
+        return {"loss_scalar": ((outputs - expected) ** 2).sum()}
+
+
+class _TwoBatchLoader:
+    def __len__(self):
+        return 2
+
+    def __iter__(self):
+        yield torch.tensor([1.0]), [{"value": torch.tensor(0.0)}]
+        yield torch.tensor([3.0]), [{"value": torch.tensor(0.0)}]
 
 
 class FSCH2HybridMatchingTest(unittest.TestCase):
@@ -126,6 +151,23 @@ class FSCH2HybridMatchingTest(unittest.TestCase):
         self.assertEqual(int((repeated_labels == 7).sum()), 1)
         self.assertEqual(criterion.hybrid_diagnostics["matched_total"], 10.0)
         self.assertEqual(criterion.hybrid_diagnostics["unique_focus"], 2.0)
+
+    def test_gradient_accumulation_has_one_effective_step(self):
+        model = _ScalarModel()
+        optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+        train_one_epoch(
+            model,
+            _ScalarCriterion(),
+            _TwoBatchLoader(),
+            optimizer,
+            torch.device("cpu"),
+            epoch=0,
+            max_norm=0.0,
+            print_freq=10,
+            accumulation_steps=2,
+        )
+        # Averaged gradients: (2 + 18) / 2 = 10, hence 1 - .1*10 = 0.
+        self.assertAlmostEqual(float(model.weight), 0.0, places=6)
 
 
 if __name__ == "__main__":
