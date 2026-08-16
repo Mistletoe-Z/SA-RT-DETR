@@ -8,9 +8,9 @@
 # ============================================================
 # 用法:
 #   python tools/rtdetr_predict.py \
-#       -c configs/rtdetrv2/rtdetrv2_r18vd_all_31.yml \
+#       -c configs/rtdetrv2/sa_competition25/stage_c_oracle_experts.yml \
 #       -r path/to/best.pth \
-#       --im-dir /mnt/disk2/tzb/lnb/all/images/val \
+#       --im-dir /path/to/bin_1_2_3/val/images \
 #       --out-dir ./predictions/txt \
 #       --device cuda:0
 # ============================================================
@@ -33,21 +33,6 @@ from src.core import YAMLConfig
 
 
 # ============================================================
-# 31 类名称
-# ============================================================
-CLASS_NAMES = {
-    0: "A16_FA-18",   1: "A14_KC-135",    2: "A2_C-130",
-    3: "A13_F-15",    4: "A1_SU-35",      5: "A17_TU-95",
-    6: "A5_F-16",     7: "A19_SU-34",     8: "A3_C-17",
-    9: "A9_P-3C",     10: "A20_SU-24",    11: "A8_B-52",
-    12: "A10_B-1B",   13: "A12_TU-22",    14: "A7_E-3",
-    15: "Aircraft carrier", 16: "Cargo",   17: "Destroyer",
-    18: "Fishing Vessel",   19: "Frigate", 20: "Landing",
-    21: "Motorboat",        22: "Sailboat", 23: "Submarine",
-    24: "Yacht",            25: "CV",       26: "LMV",
-    27: "SMV",              28: "AFV",      29: "MCV",
-    30: "FSC",
-}
 
 
 def load_model(config_path, checkpoint_path, device='cuda:0'):
@@ -114,6 +99,8 @@ def main():
                         help='推理图片尺寸')
     parser.add_argument('--conf', type=float, default=0.01,
                         help='底层过滤置信度 (建议极低，评估时再调阈值)')
+    parser.add_argument('--num-classes', type=int, default=25,
+                        help='期望模型类别数；赛题25类默认值为25')
 
     args = parser.parse_args()
 
@@ -169,6 +156,12 @@ def main():
                     continue
 
                 class_id = int(labels[i])
+                if not 0 <= class_id < args.num_classes:
+                    raise ValueError(
+                        f"Model produced class_id={class_id}, expected "
+                        f"[0, {args.num_classes - 1}]. Check --config and "
+                        "--num-classes."
+                    )
                 cx, cy, bw, bh = boxes[i].tolist()
 
                 # 防越界
