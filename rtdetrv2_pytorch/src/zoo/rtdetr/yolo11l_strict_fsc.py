@@ -83,9 +83,16 @@ class YOLO11LStrictFSCHead(nn.Module):
         checkpoint_path = Path(official_checkpoint).expanduser().resolve()
         if not checkpoint_path.is_file():
             raise FileNotFoundError(f"Official YOLO11L checkpoint not found: {checkpoint_path}")
-        yaml_path = _VENDOR_ROOT / "ultralytics" / "cfg" / "models" / "11" / "yolo11.yaml"
         source = _unwrap_checkpoint(checkpoint_path)
-        target = DetectionModel(str(yaml_path), ch=3, nc=1, verbose=False)
+        # Build from the checkpoint's own resolved YAML.  The generic
+        # yolo11.yaml defaults to scale=n when its filename lacks the `l`
+        # suffix, which would silently produce the wrong channels/depth.
+        source_yaml = deepcopy(source.yaml)
+        if source_yaml.get("scale") != "l":
+            raise ValueError(
+                f"Expected an official YOLO11L checkpoint, got scale={source_yaml.get('scale')!r}"
+            )
+        target = DetectionModel(source_yaml, ch=3, nc=1, verbose=False)
         loaded, mapped = _copy_pretrained(source, target, int(source_class))
 
         self.adapters = nn.ModuleList([
@@ -210,4 +217,3 @@ class YOLO11LStrictFSCCriterion(nn.Module):
             "loss_fsc_cls": loss[1],
             "loss_fsc_dfl": loss[2],
         }
-
