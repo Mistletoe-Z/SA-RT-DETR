@@ -87,7 +87,7 @@ YOLO11LOfficialPostProcessor:
 optimizer:
   type: SGD
   params:
-    - params: '^fsc_head\.(?:adapters\.0|official\.(?:6|7|8|9|10|11)(?:\.|$)|official\.18\.cv[23]\.0\.)'
+    - params: '^fsc_head\.(?:adapters\.0|official\.(?:6|7|8)(?:\.|$)|official\.15\.cv[23]\.0\.)'
       lr: 0.005
       name: yolo11l_p2_new
   lr: 0.001

@@ -15,7 +15,7 @@ __all__ = ["YOLO11LP2FSCHead"]
 
 
 def _p2_yaml(source_yaml):
-    """Extend the official YOLO11 head using Ultralytics' standard P2 pattern."""
+    """Add a parallel P2 path while leaving the pretrained P3-P5 path intact."""
     model_yaml = deepcopy(source_yaml)
     model_yaml["head"] = [
         [-1, 1, "nn.Upsample", [None, 2, "nearest"]],
@@ -29,16 +29,15 @@ def _p2_yaml(source_yaml):
         # Keep P2 at 256 channels so Ultralytics Detect retains the original
         # YOLO11L 256-channel classification towers on P3/P4/P5.
         [-1, 2, "C3k2", [256, False]],
-        [-1, 1, "Conv", [256, 3, 2]],
-        [[-1, 16], 1, "Concat", [1]],
-        [-1, 2, "C3k2", [256, False]],
-        [-1, 1, "Conv", [256, 3, 2]],
+        # Resume the original YOLO11L lower path from the untouched P3 layer
+        # 16, rather than rebuilding it from the new P2 feature.
+        [16, 1, "Conv", [256, 3, 2]],
         [[-1, 13], 1, "Concat", [1]],
         [-1, 2, "C3k2", [512, False]],
         [-1, 1, "Conv", [512, 3, 2]],
         [[-1, 10], 1, "Concat", [1]],
         [-1, 2, "C3k2", [1024, True]],
-        [[19, 22, 25, 28], 1, "Detect", [1]],
+        [[19, 16, 22, 25], 1, "Detect", [1]],
     ]
     return model_yaml
 
@@ -65,10 +64,10 @@ def _initialize_p2_model(source, target, source_class):
     # the inserted P2 top-down and P2->P3 reconstruction blocks.
     layer_map = {
         **{index: index for index in range(11, 17)},
-        23: 17,
-        25: 19,
-        26: 20,
-        28: 22,
+        20: 17,
+        22: 19,
+        23: 20,
+        25: 22,
     }
     for target_layer, source_layer in layer_map.items():
         prefix = f"model.{target_layer}."
@@ -84,7 +83,7 @@ def _initialize_p2_model(source, target, source_class):
     # branch receives every shape-compatible P3 tensor as scale initialization.
     for target_level, source_level in ((0, 0), (1, 0), (2, 1), (3, 2)):
         for family in ("cv2", "cv3"):
-            prefix = f"model.29.{family}.{target_level}."
+            prefix = f"model.26.{family}.{target_level}."
             for target_name in target_state:
                 if not target_name.startswith(prefix):
                     continue
@@ -96,7 +95,7 @@ def _initialize_p2_model(source, target, source_class):
         # The one-class final classifier is initialized from COCO truck when
         # its input width is unchanged.
         for suffix in ("weight", "bias"):
-            target_name = f"model.29.cv3.{target_level}.2.{suffix}"
+            target_name = f"model.26.cv3.{target_level}.2.{suffix}"
             source_name = f"model.23.cv3.{source_level}.2.{suffix}"
             target_value = target_state.get(target_name)
             source_value = source_state.get(source_name)
@@ -106,7 +105,7 @@ def _initialize_p2_model(source, target, source_class):
                     loaded[target_name] = selected.clone()
     for suffix in ("conv.weight",):
         _load_exact(
-            target_state, loaded, f"model.29.dfl.{suffix}",
+            target_state, loaded, f"model.26.dfl.{suffix}",
             source_state, f"model.23.dfl.{suffix}",
         )
     target.load_state_dict(loaded, strict=False)
@@ -154,7 +153,7 @@ class YOLO11LP2FSCHead(nn.Module):
             for source_channels, target_channels in zip(in_channels, adapter_channels)
         ])
         self.official = nn.ModuleList([
-            deepcopy(target.model[index]) for index in range(11, 30)
+            deepcopy(target.model[index]) for index in range(11, 27)
         ])
         self.detect = self.official[-1]
         self.detect.stride = torch.tensor([4.0, 8.0, 16.0, 32.0])
@@ -183,10 +182,10 @@ class YOLO11LP2FSCHead(nn.Module):
         # model's learned EMA tensors.
         module_map = {
             **{index: index for index in range(0, 6)},
-            12: 6,
-            14: 8,
-            15: 9,
-            17: 11,
+            9: 6,
+            11: 8,
+            12: 9,
+            14: 11,
         }
         for target_module, source_module in module_map.items():
             prefix = f"official.{target_module}."
@@ -201,7 +200,7 @@ class YOLO11LP2FSCHead(nn.Module):
         # compatible new P2-branch tensor from the learned P3 branch as well.
         for target_level, source_level in ((0, 0), (1, 0), (2, 1), (3, 2)):
             for family in ("cv2", "cv3"):
-                prefix = f"official.18.{family}.{target_level}."
+                prefix = f"official.15.{family}.{target_level}."
                 for target_name in target_state:
                     if target_name.startswith(prefix):
                         suffix = target_name[len(prefix):]
@@ -210,7 +209,7 @@ class YOLO11LP2FSCHead(nn.Module):
                             f"fsc_head.official.12.{family}.{source_level}.{suffix}",
                         )
         _load_exact(
-            target_state, loaded, "official.18.dfl.conv.weight",
+            target_state, loaded, "official.15.dfl.conv.weight",
             source_state, "fsc_head.official.12.dfl.conv.weight",
         )
         self.load_state_dict(loaded, strict=False)
@@ -229,16 +228,13 @@ class YOLO11LP2FSCHead(nn.Module):
         layer17 = self.official[6](layer16)
         layer18 = self.official[7]([layer17, p2])
         layer19 = self.official[8](layer18)
-        layer20 = self.official[9](layer19)
-        layer21 = self.official[10]([layer20, layer16])
+        layer20 = self.official[9](layer16)
+        layer21 = self.official[10]([layer20, layer13])
         layer22 = self.official[11](layer21)
         layer23 = self.official[12](layer22)
-        layer24 = self.official[13]([layer23, layer13])
+        layer24 = self.official[13]([layer23, p5])
         layer25 = self.official[14](layer24)
-        layer26 = self.official[15](layer25)
-        layer27 = self.official[16]([layer26, p5])
-        layer28 = self.official[17](layer27)
-        return self.official[18]([layer19, layer22, layer25, layer28])
+        return self.official[15]([layer19, layer16, layer22, layer25])
 
     def forward(self, features, image_size):
         if len(features) != 4:
