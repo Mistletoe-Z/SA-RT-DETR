@@ -34,7 +34,11 @@ from models.querydet.detector import (  # noqa: E402
     permute_to_N_HWA_K,
 )
 
-__all__ = ["QueryDetStrictFSCHead", "QueryDetStrictFSCCriterion"]
+__all__ = [
+    "QueryDetStrictFSCHead",
+    "QueryDetStrictFSCCriterion",
+    "QueryDetOfficialPostProcessor",
+]
 
 
 class _ExternalPResNetBottomUp(Backbone):
@@ -338,3 +342,31 @@ class QueryDetStrictFSCCriterion(nn.Module):
 
     def forward(self, outputs, targets, **kwargs):
         return outputs["querydet_losses"]
+
+
+@register()
+class QueryDetOfficialPostProcessor(nn.Module):
+    """Scale official QueryDet results without applying a second NMS."""
+
+    def __init__(self, score_threshold=0.001, fsc_class_id=24):
+        super().__init__()
+        self.score_threshold = float(score_threshold)
+        self.fsc_class_id = int(fsc_class_id)
+
+    def forward(self, outputs, orig_target_sizes):
+        scores = outputs["pred_logits"][..., self.fsc_class_id].sigmoid()
+        boxes = _cxcywh_to_xyxy(outputs["pred_boxes"])
+        results = []
+        for image_scores, image_boxes, size in zip(scores, boxes, orig_target_sizes):
+            keep = image_scores >= self.score_threshold
+            selected_scores = image_scores[keep]
+            selected_boxes = image_boxes[keep] * size.repeat(2)
+            results.append({
+                "labels": torch.full(
+                    (len(selected_scores),), self.fsc_class_id,
+                    dtype=torch.long, device=image_boxes.device,
+                ),
+                "boxes": selected_boxes,
+                "scores": selected_scores,
+            })
+        return results
