@@ -16,7 +16,7 @@ __all__ = [
 
 
 class _BaseSARouteSampler(Sampler):
-    def __init__(self, ann_file, num_samples=None, seed=0):
+    def __init__(self, ann_file, num_samples=None, seed=0, num_routes=3):
         with open(ann_file, "r", encoding="utf-8-sig") as handle:
             data = json.load(handle)
         self.images = data["images"]
@@ -25,6 +25,9 @@ class _BaseSARouteSampler(Sampler):
             num_samples if num_samples is not None else len(self.images)
         )
         self.seed = int(seed)
+        self.num_routes = int(num_routes)
+        if self.num_routes < 2:
+            raise ValueError("num_routes must be at least two")
         self.epoch = 0
         self.route_indices = defaultdict(list)
         for index, image in enumerate(self.images):
@@ -33,7 +36,7 @@ class _BaseSARouteSampler(Sampler):
                 soft_label = image.get("sa_soft_label")
                 if (
                     not isinstance(soft_label, list)
-                    or len(soft_label) != 3
+                    or len(soft_label) != self.num_routes
                     or any(float(value) < 0 for value in soft_label)
                 ):
                     raise ValueError(
@@ -46,14 +49,19 @@ class _BaseSARouteSampler(Sampler):
                         f"Image {image.get('id')} has an invalid "
                         f"sa_soft_label sum={total}"
                     )
-                route = max(range(3), key=lambda item: float(soft_label[item]))
+                route = max(
+                    range(self.num_routes),
+                    key=lambda item: float(soft_label[item]),
+                )
             route = int(route)
-            if route not in (0, 1, 2):
+            if not 0 <= route < self.num_routes:
                 raise ValueError(
                     f"Image {image.get('id')} has invalid sa_label={route}"
                 )
             self.route_indices[route].append(index)
-        if any(not self.route_indices[route] for route in range(3)):
+        if any(
+            not self.route_indices[route] for route in range(self.num_routes)
+        ):
             raise ValueError("Every SA route must contain at least one image")
 
     def __len__(self):
@@ -71,13 +79,13 @@ class SARouteBalancedSampler(_BaseSARouteSampler):
         generator = random.Random(self.seed + self.epoch)
         pools = {}
         offsets = {}
-        for route in range(3):
+        for route in range(self.num_routes):
             pools[route] = list(self.route_indices[route])
             generator.shuffle(pools[route])
             offsets[route] = 0
 
         for position in range(self.num_samples):
-            route = (position + self.epoch) % 3
+            route = (position + self.epoch) % self.num_routes
             if offsets[route] >= len(pools[route]):
                 generator.shuffle(pools[route])
                 offsets[route] = 0
@@ -96,8 +104,12 @@ class SAClassAwareRouteBalancedSampler(_BaseSARouteSampler):
         seed=0,
         class_balance_power=0.5,
         max_weight_ratio=5.0,
+        num_routes=3,
     ):
-        super().__init__(ann_file, num_samples=num_samples, seed=seed)
+        super().__init__(
+            ann_file, num_samples=num_samples, seed=seed,
+            num_routes=num_routes,
+        )
         self.class_balance_power = float(class_balance_power)
         self.max_weight_ratio = float(max_weight_ratio)
         labels_by_image = defaultdict(set)
@@ -125,7 +137,7 @@ class SAClassAwareRouteBalancedSampler(_BaseSARouteSampler):
     def __iter__(self):
         generator = random.Random(self.seed + self.epoch)
         for position in range(self.num_samples):
-            route = (position + self.epoch) % 3
+            route = (position + self.epoch) % self.num_routes
             indices = self.route_indices[route]
             weights = [self.weights[index] for index in indices]
             yield generator.choices(indices, weights=weights, k=1)[0]

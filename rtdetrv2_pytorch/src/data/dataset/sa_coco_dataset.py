@@ -23,6 +23,7 @@ class SARoutedCocoDetection(CocoDetection):
         sa_target_mode="hard",
         sa_label_key="sa_label",
         sa_soft_label_key="sa_soft_label",
+        num_routes=3,
     ):
         super().__init__(
             img_folder,
@@ -38,6 +39,9 @@ class SARoutedCocoDetection(CocoDetection):
         self.sa_target_mode = sa_target_mode
         self.sa_label_key = sa_label_key
         self.sa_soft_label_key = sa_soft_label_key
+        self.num_routes = int(num_routes)
+        if self.num_routes < 2:
+            raise ValueError("num_routes must be at least two")
 
     def _load_hard_target(self, image_id, image_info, target):
         if self.sa_label_key not in image_info:
@@ -45,7 +49,7 @@ class SARoutedCocoDetection(CocoDetection):
                 f"COCO image id {image_id} is missing {self.sa_label_key!r}"
             )
         sa_label = int(image_info[self.sa_label_key])
-        if sa_label not in (0, 1, 2):
+        if not 0 <= sa_label < self.num_routes:
             raise ValueError(
                 f"COCO image id {image_id} has invalid sa_label={sa_label}"
             )
@@ -70,9 +74,10 @@ class SARoutedCocoDetection(CocoDetection):
         raw_valid_mask = image_info["sa_valid_mask"]
         valid_mask = torch.as_tensor(raw_valid_mask, dtype=torch.bool)
         source_bins = image_info.get("sa_source_bins")
-        if soft_label.shape != (3,) or bin_counts.shape != (3,):
+        expected = (self.num_routes,)
+        if soft_label.shape != expected or bin_counts.shape != expected:
             raise ValueError(f"COCO image id {image_id} has malformed SA vectors")
-        if not isinstance(raw_valid_mask, list) or valid_mask.shape != (3,):
+        if not isinstance(raw_valid_mask, list) or valid_mask.shape != expected:
             raise ValueError(f"COCO image id {image_id} has malformed valid mask")
         if any(value not in (0, 1) for value in raw_valid_mask):
             raise ValueError(f"COCO image id {image_id} has non-binary valid mask")
@@ -89,7 +94,7 @@ class SARoutedCocoDetection(CocoDetection):
             or source_bins != sorted(source_bins)
             or len(source_bins) != len(set(source_bins))
             or any(
-                not isinstance(value, int) or not 0 <= value <= 2
+                not isinstance(value, int) or not 0 <= value < self.num_routes
                 for value in source_bins
             )
         ):

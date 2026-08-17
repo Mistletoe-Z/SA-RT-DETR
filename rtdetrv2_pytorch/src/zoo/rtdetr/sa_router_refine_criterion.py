@@ -15,8 +15,8 @@ class SARouterRefineCriterion(nn.Module):
 
     def __init__(self, route_class_weights=(1.0, 1.0, 1.0)):
         super().__init__()
-        if len(route_class_weights) != 3 or min(route_class_weights) <= 0:
-            raise ValueError("route_class_weights must contain three positives")
+        if len(route_class_weights) < 2 or min(route_class_weights) <= 0:
+            raise ValueError("route_class_weights must contain positive values")
         self.register_buffer(
             "route_class_weights",
             torch.tensor(route_class_weights, dtype=torch.float32),
@@ -24,10 +24,16 @@ class SARouterRefineCriterion(nn.Module):
 
     def forward(self, outputs, targets, **kwargs):
         logits = outputs["sa_logits"]
+        num_routes = logits.shape[1]
+        if self.route_class_weights.numel() != num_routes:
+            raise ValueError(
+                "route_class_weights length does not match router logits: "
+                f"{self.route_class_weights.numel()} != {num_routes}"
+            )
         try:
             soft = torch.stack([
                 torch.as_tensor(target["sa_soft_label"], device=logits.device,
-                                dtype=logits.dtype).reshape(3)
+                                dtype=logits.dtype).reshape(num_routes)
                 for target in targets
             ])
         except KeyError as error:

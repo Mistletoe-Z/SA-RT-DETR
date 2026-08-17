@@ -1,4 +1,4 @@
-"""Situation-aware routing modules for the three RT-DETR experts."""
+"""Situation-aware routing modules for RT-DETR experts."""
 
 import torch
 import torch.nn as nn
@@ -62,12 +62,12 @@ class SceneDecisionModule(nn.Module):
 
 @register()
 class SARouter(nn.Module):
-    """Route S5 features to X/L/M with indices 0/1/2."""
+    """Route S5 features to a configured number of experts."""
 
     def __init__(self, in_channels=2048, num_routes=3, gamma=1.0):
         super().__init__()
-        if num_routes != 3:
-            raise ValueError(f"SA-RT-DETR requires exactly 3 routes, got {num_routes}")
+        if int(num_routes) < 2:
+            raise ValueError(f"SA-RT-DETR requires at least 2 routes, got {num_routes}")
         self.in_channels = in_channels
         self.num_routes = num_routes
         self.asam = ASAMSoft(in_channels, num_routes)

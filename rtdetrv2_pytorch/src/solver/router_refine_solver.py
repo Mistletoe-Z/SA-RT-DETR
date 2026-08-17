@@ -31,13 +31,16 @@ class RouterRefineSolver(BaseSolver):
                         target["sa_soft_label"].detach().cpu().tolist(),
                         probabilities.detach().cpu().tolist(),
                     ))
-        stats = compute_soft_sa_metrics(records)
+        num_routes = len(records[0][1]) if records else 0
+        stats = compute_soft_sa_metrics(records, num_routes=num_routes)
         if not stats:
             raise RuntimeError("Router validation returned no samples")
         recalls = stats["sa_soft_recall"]
         target = stats["sa_target_mass_ratio"]
         predicted = stats["sa_pred_route_ratio"]
-        gaps = [predicted[index] - target[index] for index in range(3)]
+        gaps = [
+            predicted[index] - target[index] for index in range(num_routes)
+        ]
         total = stats["sa_num_images"]
         expected_counts = [value * total for value in target]
         actual_counts = [value * total for value in predicted]
@@ -67,9 +70,8 @@ class RouterRefineSolver(BaseSolver):
             "SA soft fit: "
             f"CE={stats['sa_soft_ce']:.6f}, KL={stats['sa_soft_kl']:.6f}, "
             f"L1={stats['sa_soft_l1']:.6f}",
-            "SA soft recall: "
-            f"X={recalls[0]:.6f}, L={recalls[1]:.6f}, M={recalls[2]:.6f}, "
-            f"Macro={stats['sa_macro_soft_recall']:.6f}",
+            "SA soft recall [FSC,X,L,M]: "
+            f"values={recalls}, Macro={stats['sa_macro_soft_recall']:.6f}",
             "SA hard-route calibration: "
             f"expected_count={stats['sa_route_expected_count']}, "
             f"actual_count={stats['sa_route_actual_count']}, "
