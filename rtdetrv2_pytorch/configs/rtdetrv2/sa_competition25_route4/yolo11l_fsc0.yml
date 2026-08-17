@@ -8,7 +8,7 @@ __include__: [
 
 task: detection
 model: FSCExpert0Model
-criterion: QueryDetFSCCriterion
+criterion: YOLO11LFSCCriterion
 postprocessor: FSCDensePostProcessor
 seed: 3407
 use_amp: True
@@ -19,7 +19,7 @@ sync_bn: False
 find_unused_parameters: False
 
 tuning: ${SA_COMPETITION_ROUTE4_ROUTER_CHECKPOINT}
-output_dir: ./output/competition25_route4/querydet_fsc0
+output_dir: ./output/competition25_route4/yolo11l_fsc0
 epoches: 60
 selection_enabled: True
 selection_score_threshold: 0.60
@@ -31,13 +31,9 @@ FSCExpert0Model:
   backbone: PResNet
   sa_router: {type: SARouter, in_channels: 2048, num_routes: 4, gamma: 1.0}
   fsc_head:
-    type: QueryDetFSCHead
-    in_channels: [256, 512, 1024, 2048]
-    hidden_dim: 256
-    num_convs: 4
-    anchor_sizes: [16, 32, 64, 128]
-    aspect_ratios: [0.5, 1.0, 2.0]
-    query_threshold: 0.15
+    type: YOLO11LFSCHead
+    in_channels: [512, 1024, 2048]
+    reg_max: 16
     num_classes: 25
     fsc_class_id: 24
   x_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 384, dim_feedforward: 2048, expansion: 1.0}
@@ -64,18 +60,19 @@ PResNet:
   depth: 50
   variant: d
   freeze_at: 0
-  return_idx: [0, 1, 2, 3]
+  return_idx: [1, 2, 3]
   num_stages: 4
   freeze_norm: True
   pretrained: False
 
-QueryDetFSCCriterion:
-  positive_iou: 0.5
-  negative_iou: 0.4
-  focal_alpha: 0.25
-  focal_gamma: 2.0
-  box_loss_weight: 2.0
-  query_loss_weight: 1.0
+YOLO11LFSCCriterion:
+  topk: 10
+  alpha: 0.5
+  beta: 6.0
+  reg_max: 16
+  box_weight: 7.5
+  cls_weight: 0.5
+  dfl_weight: 1.5
   fsc_class_id: 24
 
 FSCDensePostProcessor:
@@ -87,10 +84,10 @@ FSCDensePostProcessor:
 optimizer:
   type: AdamW
   params:
-    - {params: '^fsc_head\.', lr: 0.0002, name: querydet_head}
-  lr: 0.0002
+    - {params: '^fsc_head\.', lr: 0.0003, name: yolo11l_head}
+  lr: 0.0003
   betas: [0.9, 0.999]
-  weight_decay: 0.0001
+  weight_decay: 0.0005
 
-lr_scheduler: {type: CosineAnnealingLR, T_max: 60, eta_min: 0.000002}
+lr_scheduler: {type: CosineAnnealingLR, T_max: 60, eta_min: 0.000003}
 lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}

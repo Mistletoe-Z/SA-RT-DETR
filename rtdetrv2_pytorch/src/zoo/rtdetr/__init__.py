@@ -28,4 +28,4 @@ from .sa_router_refine_criterion import SARouterRefineCriterion
 from .sa_expert_x_small_object_criterion import SAExpertXSmallObjectCriterion
 from .fsc_expert0_model import FSCExpert0Model
 from .fsc_dense_postprocessor import FSCDensePostProcessor
-from .querydet_fsc_head import QueryDetFSCHead, QueryDetFSCCriterion
+from .yolo11l_fsc_head import YOLO11LFSCHead, YOLO11LFSCCriterion
