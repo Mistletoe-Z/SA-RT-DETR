@@ -26,8 +26,10 @@ def _p2_yaml(source_yaml):
         [-1, 2, "C3k2", [256, False]],
         [-1, 1, "nn.Upsample", [None, 2, "nearest"]],
         [[-1, 2], 1, "Concat", [1]],
-        [-1, 2, "C3k2", [128, False]],
-        [-1, 1, "Conv", [128, 3, 2]],
+        # Keep P2 at 256 channels so Ultralytics Detect retains the original
+        # YOLO11L 256-channel classification towers on P3/P4/P5.
+        [-1, 2, "C3k2", [256, False]],
+        [-1, 1, "Conv", [256, 3, 2]],
         [[-1, 16], 1, "Concat", [1]],
         [-1, 2, "C3k2", [256, False]],
         [-1, 1, "Conv", [256, 3, 2]],
@@ -91,16 +93,17 @@ def _initialize_p2_model(source, target, source_class):
                 _load_exact(
                     target_state, loaded, target_name, source_state, source_name
                 )
-        # The one-class final classifier is initialized from COCO truck.
+        # The one-class final classifier is initialized from COCO truck when
+        # its input width is unchanged.
         for suffix in ("weight", "bias"):
             target_name = f"model.29.cv3.{target_level}.2.{suffix}"
             source_name = f"model.23.cv3.{source_level}.2.{suffix}"
             target_value = target_state.get(target_name)
             source_value = source_state.get(source_name)
             if target_value is not None and source_value is not None:
-                loaded[target_name] = source_value[
-                    source_class:source_class + 1
-                ].clone()
+                selected = source_value[source_class:source_class + 1]
+                if selected.shape == target_value.shape:
+                    loaded[target_name] = selected.clone()
     for suffix in ("conv.weight",):
         _load_exact(
             target_state, loaded, f"model.29.dfl.{suffix}",
