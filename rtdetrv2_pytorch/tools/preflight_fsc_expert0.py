@@ -27,6 +27,17 @@ def main():
     trainable = [name for name, value in model.named_parameters() if value.requires_grad]
     if not trainable or any(not name.startswith("fsc_head.") for name in trainable):
         raise RuntimeError(f"Unexpected trainable parameters: {trainable}")
+    optimizer = config.optimizer
+    optimized_ids = [
+        id(parameter)
+        for group in optimizer.param_groups
+        for parameter in group["params"]
+    ]
+    trainable_ids = [id(parameter) for parameter in model.parameters() if parameter.requires_grad]
+    if len(optimized_ids) != len(set(optimized_ids)) or set(optimized_ids) != set(trainable_ids):
+        raise RuntimeError("Optimizer parameters do not exactly match the FSC head")
+    scheduler = config.lr_scheduler
+    warmup = config.lr_warmup_scheduler
     loader = config.train_dataloader
     images, targets = next(iter(loader))
     if any(target["labels"].numel() and (target["labels"] != 24).any() for target in targets):
@@ -64,6 +75,10 @@ def main():
         "instances": sum(len(target["labels"]) for target in targets),
         "missing_new_head_keys": len(missing),
         "trainable_tensor_count": len(trainable),
+        "optimizer": type(optimizer).__name__,
+        "optimizer_group_count": len(optimizer.param_groups),
+        "scheduler": type(scheduler).__name__,
+        "warmup": type(warmup).__name__,
         "losses": {key: float(value.detach()) for key, value in losses.items()},
         "eval_candidates_after_nms": len(results[0]["scores"]),
     })
@@ -71,4 +86,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
