@@ -1,0 +1,11 @@
+__include__: ['./querydet_strict_fsc0.yml']
+
+FSCExpert0Model:
+  fsc_head:
+    query_infer: true
+
+val_dataloader:
+  total_batch_size: 1
+
+output_dir: ./output/competition25_route4/querydet_strict_csq_eval
+

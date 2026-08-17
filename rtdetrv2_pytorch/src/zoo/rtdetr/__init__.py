@@ -27,3 +27,6 @@ from .sa_router_refine_rtdetr import SARouterRefineRTDETR
 from .sa_router_refine_criterion import SARouterRefineCriterion
 from .sa_expert_x_small_object_criterion import SAExpertXSmallObjectCriterion
 from .sa_hybrid_route4_rtdetr import SAHybridRoute4RTDETR
+from .fsc_expert0_model import FSCExpert0Model
+from .fsc_dense_postprocessor import FSCDensePostProcessor
+from .querydet_strict_fsc import QueryDetStrictFSCHead, QueryDetStrictFSCCriterion
