@@ -1,0 +1,99 @@
+__include__: [
+  '../../runtime.yml',
+  '../include/dataloader.yml',
+  '../include/optimizer.yml',
+  '../include/rtdetrv2_r50vd.yml',
+  '../../dataset/competition25_bin0_fsc.yml',
+]
+
+task: detection
+model: FSCExpert0Model
+criterion: YOLO11LStrictFSCCriterion
+postprocessor: YOLO11LOfficialPostProcessor
+seed: 3407
+use_amp: True
+use_ema: True
+clip_max_norm: 10.0
+checkpoint_freq: 5
+sync_bn: False
+find_unused_parameters: False
+
+tuning: ${SA_COMPETITION_ROUTE4_ROUTER_CHECKPOINT}
+output_dir: ./output/competition25_route4/yolo11l_p2_fsc0
+epoches: 100
+selection_enabled: True
+selection_score_threshold: 0.60
+selection_iou_threshold: 0.50
+selection_min_competition_recall: 0.0
+selection_max_competition_fdr: 1.0
+
+FSCExpert0Model:
+  backbone: PResNet
+  sa_router: {type: SARouter, in_channels: 2048, num_routes: 4, gamma: 1.0}
+  fsc_head:
+    type: YOLO11LP2FSCHead
+    official_checkpoint: ${YOLO11L_OFFICIAL_CHECKPOINT}
+    strict_adapted_checkpoint: ${YOLO11L_STRICT_BEST_CHECKPOINT}
+    in_channels: [256, 512, 1024, 2048]
+    adapter_channels: [256, 512, 512, 512]
+    source_class: 7
+    num_classes: 25
+    fsc_class_id: 24
+  x_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 384, dim_feedforward: 2048, expansion: 1.0}
+  x_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [384, 384, 384]
+    hidden_dim: 384
+    num_layers: 6
+    semantic_classifier_enabled: true
+    semantic_prototype_path: ./assets/competition25/remoteclip_prototypes_comp25_tensor.pth
+    semantic_class_names_path: ./assets/competition25/remoteclip_prompts_comp25.json
+    semantic_gate_init: 0.01
+    semantic_gate_max: 0.50
+    semantic_temperature: 0.07
+    semantic_center_logits: true
+    semantic_share_projection: false
+    semantic_projection_seed: 3407
+  l_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 256, expansion: 1.0}
+  l_decoder: {type: RTDETRTransformerv2, feat_channels: [256, 256, 256], hidden_dim: 256, num_layers: 6}
+  m_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 256, expansion: 0.5}
+  m_decoder: {type: RTDETRTransformerv2, feat_channels: [256, 256, 256], hidden_dim: 256, num_layers: 6, eval_idx: 2}
+
+PResNet:
+  depth: 50
+  variant: d
+  freeze_at: 0
+  return_idx: [0, 1, 2, 3]
+  num_stages: 4
+  freeze_norm: True
+  pretrained: False
+
+YOLO11LStrictFSCCriterion:
+  tal_topk: 10
+  box_weight: 7.5
+  cls_weight: 0.5
+  dfl_weight: 1.5
+  fsc_class_id: 24
+  strides: [4.0, 8.0, 16.0, 32.0]
+
+YOLO11LOfficialPostProcessor:
+  score_threshold: 0.001
+  nms_iou_threshold: 0.70
+  max_detections: 300
+  fsc_class_id: 24
+
+# Newly inserted P2/P2->P3 modules learn faster. All inherited strict-L
+# adapters and P3/P4/P5 modules use the conservative base LR.
+optimizer:
+  type: SGD
+  params:
+    - params: '^fsc_head\.(?:adapters\.0|official\.(?:6|7|8|9|10|11)(?:\.|$)|official\.18\.cv[23]\.0\.)'
+      lr: 0.005
+      name: yolo11l_p2_new
+  lr: 0.001
+  momentum: 0.937
+  weight_decay: 0.0005
+  nesterov: True
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 100, eta_min: 0.00001}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}

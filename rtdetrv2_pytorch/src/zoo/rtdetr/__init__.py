@@ -30,3 +30,4 @@ from .sa_hybrid_route4_rtdetr import SAHybridRoute4RTDETR
 from .fsc_expert0_model import FSCExpert0Model
 from .fsc_dense_postprocessor import FSCDensePostProcessor
 from .yolo11l_strict_fsc import YOLO11LStrictFSCHead, YOLO11LStrictFSCCriterion
+from .yolo11l_p2_fsc import YOLO11LP2FSCHead

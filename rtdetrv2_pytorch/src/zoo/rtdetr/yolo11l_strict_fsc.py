@@ -162,11 +162,12 @@ class YOLO11LStrictFSCHead(nn.Module):
 
 
 class _LossProxy(nn.Module):
-    def __init__(self, box_gain, cls_gain, dfl_gain, reg_max=16):
+    def __init__(self, box_gain, cls_gain, dfl_gain, reg_max=16,
+                 strides=(8.0, 16.0, 32.0)):
         super().__init__()
         self.anchor = nn.Parameter(torch.zeros(()))
         head = nn.Module()
-        head.stride = torch.tensor([8.0, 16.0, 32.0])
+        head.stride = torch.tensor([float(value) for value in strides])
         head.nc = 1
         head.reg_max = int(reg_max)
         self.model = nn.ModuleList([head])
@@ -180,9 +181,12 @@ class YOLO11LStrictFSCCriterion(nn.Module):
     """Thin target adapter around the unmodified official v8DetectionLoss."""
 
     def __init__(self, box_weight=7.5, cls_weight=0.5, dfl_weight=1.5,
-                 tal_topk=10, fsc_class_id=24):
+                 tal_topk=10, fsc_class_id=24,
+                 strides=(8.0, 16.0, 32.0)):
         super().__init__()
-        self.proxy = _LossProxy(box_weight, cls_weight, dfl_weight)
+        self.proxy = _LossProxy(
+            box_weight, cls_weight, dfl_weight, strides=strides
+        )
         self.tal_topk = int(tal_topk)
         self.fsc_class_id = int(fsc_class_id)
         self._criterion = None
