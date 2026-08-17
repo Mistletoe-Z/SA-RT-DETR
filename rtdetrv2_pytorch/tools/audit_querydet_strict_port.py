@@ -35,6 +35,10 @@ def main():
             "Only _create_grid_offsets reference argument changed from "
             "base_anchors.device to base_anchors; anchor math is unchanged"
         ),
+        "spconv_api_compatibility_shim": (
+            "Only sparse-kernel storage is transposed from the original "
+            "spconv-1 layout to the installed spconv-2 layout"
+        ),
         "query_infer": type(q.qInfer).__name__,
         "query_train_levels": list(q.query_layer_train),
         "whole_test_levels": list(q.layers_whole_test),

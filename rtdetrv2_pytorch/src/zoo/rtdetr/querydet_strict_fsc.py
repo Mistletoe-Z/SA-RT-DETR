@@ -12,6 +12,7 @@ from types import MethodType
 
 import torch
 import torch.nn as nn
+import spconv.pytorch as spconv
 
 from ...core import register
 
@@ -103,6 +104,51 @@ def _install_detectron2_anchor_compat(querydet):
         )
 
 
+def _spconv2_compat_make_spconv(query_infer, weights, biases):
+    """Build the original CSQ convolutions with spconv-version-aware layout."""
+    nets = []
+    for index, (weight, bias) in enumerate(zip(weights, biases)):
+        out_channels, in_channels, kernel_size = weight.shape[:3]
+        layer = spconv.SubMConv2d(
+            in_channels,
+            out_channels,
+            kernel_size,
+            1,
+            padding=kernel_size // 2,
+            indice_key="asd",
+            algo=spconv.ConvAlgo.Native,
+        ).to(device=weight.device)
+        # QueryDet targeted spconv 1.x ([k, k, in, out]). spconv 2.x uses
+        # [out, k, k, in]. Select by the allocated parameter shape so the
+        # dense Conv2d kernel is represented exactly in either version.
+        layouts = (
+            weight.permute(2, 3, 1, 0).contiguous(),
+            weight.permute(0, 2, 3, 1).contiguous(),
+            weight.contiguous(),
+        )
+        compatible = next(
+            (candidate for candidate in layouts if candidate.shape == layer.weight.shape),
+            None,
+        )
+        if compatible is None:
+            raise RuntimeError(
+                f"Unsupported spconv kernel layout: source={tuple(weight.shape)}, "
+                f"target={tuple(layer.weight.shape)}"
+            )
+        layer.weight.data.copy_(compatible)
+        layer.bias.data.copy_(bias)
+        nets.append(layer)
+        if index != len(weights) - 1:
+            nets.append(nn.ReLU(inplace=True))
+    return spconv.SparseSequential(*nets)
+
+
+def _install_spconv_compat(querydet):
+    querydet.qInfer._make_spconv = MethodType(
+        _spconv2_compat_make_spconv, querydet.qInfer
+    )
+
+
 def _load_optional_checkpoint(model, checkpoint_path, source_class):
     if not checkpoint_path:
         return {"available": False, "loaded": (), "class_mapped": ()}
@@ -167,6 +213,7 @@ class QueryDetStrictFSCHead(nn.Module):
 
         self.querydet = RetinaNetQueryDet(cfg)
         _install_detectron2_anchor_compat(self.querydet)
+        _install_spconv_compat(self.querydet)
         # FPN and its top block remain the official Detectron2 modules. Only
         # the bottom-up ResNet is replaced by the PResNet feature interface.
         self.querydet.backbone.bottom_up = _ExternalPResNetBottomUp()
