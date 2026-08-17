@@ -21,7 +21,7 @@ from ..misc import MetricLogger, SmoothedValue, dist_utils
 
 
 
-ROUTE_NAMES = ("x", "l", "m")
+ROUTE_NAMES = ("fsc", "x", "l", "m")
 
 
 def _normalize_competition_groups(groups, num_classes):
@@ -145,7 +145,7 @@ def match_fixed_threshold_detections(
     )
 
 
-def compute_branch_detection_metrics(records, num_routes=3):
+def compute_branch_detection_metrics(records, num_routes=4):
     """Compute per-true-route and macro metrics without exposing raw counters."""
     unique = {}
     for record in records:
@@ -322,7 +322,7 @@ def compute_competition_detection_metrics(
     return metrics
 
 
-def compute_sa_metrics(records, num_routes=3):
+def compute_sa_metrics(records, num_routes=4):
     """Compute exact per-image routing metrics, ignoring DDP padding duplicates."""
     unique = {}
     for image_id, target, prediction in records:
@@ -356,7 +356,7 @@ def compute_sa_metrics(records, num_routes=3):
     }
 
 
-def compute_soft_sa_metrics(records, num_routes=3, eps=1e-12):
+def compute_soft_sa_metrics(records, num_routes=4, eps=1e-12):
     """Compute distributional SA metrics for instance-ratio soft targets."""
     unique = {}
     for image_id, target_values, probability_values in records:
@@ -701,11 +701,14 @@ def evaluate(
             
     if soft_sa_records:
         gathered_records = dist_utils.all_gather(soft_sa_records)
-        sa_stats = compute_soft_sa_metrics([
+        flattened = [
             record
             for rank_records in gathered_records
             for record in rank_records
-        ])
+        ]
+        sa_stats = compute_soft_sa_metrics(
+            flattened, num_routes=len(flattened[0][1])
+        )
         stats.update(sa_stats)
         if dist_utils.is_main_process():
             print(
@@ -722,14 +725,20 @@ def evaluate(
             )
     elif hard_sa_records:
         gathered_records = dist_utils.all_gather(hard_sa_records)
-        sa_stats = compute_sa_metrics([
+        flattened = [
             record
             for rank_records in gathered_records
             for record in rank_records
-        ])
+        ]
+        sa_stats = compute_sa_metrics(
+            flattened,
+            num_routes=max(max(item[1], item[2]) for item in flattened) + 1,
+        )
         stats.update(sa_stats)
     if detection_records:
-        detection_stats = compute_branch_detection_metrics(detection_records)
+        detection_stats = compute_branch_detection_metrics(
+            detection_records, num_routes=len(ROUTE_NAMES)
+        )
         competition_stats = compute_competition_detection_metrics(
             detection_records,
             num_classes=resolved_num_classes,

@@ -29,3 +29,4 @@ from .sa_expert_x_small_object_criterion import SAExpertXSmallObjectCriterion
 from .fsc_expert0_model import FSCExpert0Model
 from .fsc_dense_postprocessor import FSCDensePostProcessor
 from .yolo11l_fsc_head import YOLO11LFSCHead, YOLO11LFSCCriterion
+from .sa_hybrid_route4_rtdetr import SAHybridRoute4RTDETR
