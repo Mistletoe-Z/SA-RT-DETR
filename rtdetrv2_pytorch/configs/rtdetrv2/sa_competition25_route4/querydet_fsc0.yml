@@ -1,0 +1,96 @@
+__include__: [
+  '../../runtime.yml',
+  '../include/dataloader.yml',
+  '../include/optimizer.yml',
+  '../include/rtdetrv2_r50vd.yml',
+  '../../dataset/competition25_bin0_fsc.yml',
+]
+
+task: detection
+model: FSCExpert0Model
+criterion: QueryDetFSCCriterion
+postprocessor: FSCDensePostProcessor
+seed: 3407
+use_amp: True
+use_ema: True
+clip_max_norm: 1.0
+checkpoint_freq: 5
+sync_bn: False
+find_unused_parameters: False
+
+tuning: ${SA_COMPETITION_ROUTE4_ROUTER_CHECKPOINT}
+output_dir: ./output/competition25_route4/querydet_fsc0
+epoches: 60
+selection_enabled: True
+selection_score_threshold: 0.60
+selection_iou_threshold: 0.50
+selection_min_competition_recall: 0.0
+selection_max_competition_fdr: 1.0
+
+FSCExpert0Model:
+  backbone: PResNet
+  sa_router: {type: SARouter, in_channels: 2048, num_routes: 4, gamma: 1.0}
+  fsc_head:
+    type: QueryDetFSCHead
+    in_channels: [256, 512, 1024, 2048]
+    hidden_dim: 256
+    num_convs: 4
+    anchor_sizes: [16, 32, 64, 128]
+    aspect_ratios: [0.5, 1.0, 2.0]
+    query_threshold: 0.15
+    num_classes: 25
+    fsc_class_id: 24
+  x_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 384, dim_feedforward: 2048, expansion: 1.0}
+  x_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [384, 384, 384]
+    hidden_dim: 384
+    num_layers: 6
+    semantic_classifier_enabled: true
+    semantic_prototype_path: ./assets/competition25/remoteclip_prototypes_comp25_tensor.pth
+    semantic_class_names_path: ./assets/competition25/remoteclip_prompts_comp25.json
+    semantic_gate_init: 0.01
+    semantic_gate_max: 0.50
+    semantic_temperature: 0.07
+    semantic_center_logits: true
+    semantic_share_projection: false
+    semantic_projection_seed: 3407
+  l_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 256, expansion: 1.0}
+  l_decoder: {type: RTDETRTransformerv2, feat_channels: [256, 256, 256], hidden_dim: 256, num_layers: 6}
+  m_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 256, expansion: 0.5}
+  m_decoder: {type: RTDETRTransformerv2, feat_channels: [256, 256, 256], hidden_dim: 256, num_layers: 6, eval_idx: 2}
+
+PResNet:
+  depth: 50
+  variant: d
+  freeze_at: 0
+  return_idx: [0, 1, 2, 3]
+  num_stages: 4
+  freeze_norm: True
+  pretrained: False
+
+QueryDetFSCCriterion:
+  positive_iou: 0.5
+  negative_iou: 0.4
+  focal_alpha: 0.25
+  focal_gamma: 2.0
+  box_loss_weight: 2.0
+  query_loss_weight: 1.0
+  fsc_class_id: 24
+
+FSCDensePostProcessor:
+  score_threshold: 0.001
+  nms_iou_threshold: 0.60
+  max_detections: 300
+  fsc_class_id: 24
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^fsc_head\.', lr: 0.0002, name: querydet_head}
+  lr: 0.0002
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 60, eta_min: 0.000002}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}

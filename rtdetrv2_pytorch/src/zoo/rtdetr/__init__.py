@@ -26,3 +26,6 @@ from .sa_expert_m_output_distill_criterion import SAExpertMOutputDistillCriterio
 from .sa_router_refine_rtdetr import SARouterRefineRTDETR
 from .sa_router_refine_criterion import SARouterRefineCriterion
 from .sa_expert_x_small_object_criterion import SAExpertXSmallObjectCriterion
+from .fsc_expert0_model import FSCExpert0Model
+from .fsc_dense_postprocessor import FSCDensePostProcessor
+from .querydet_fsc_head import QueryDetFSCHead, QueryDetFSCCriterion
