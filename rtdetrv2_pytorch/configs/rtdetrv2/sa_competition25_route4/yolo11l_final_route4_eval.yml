@@ -1,0 +1,48 @@
+__include__: ['./yolo11l_fsc0.yml', '../../dataset/sa_competition25_route4.yml']
+
+task: detection
+model: SAHybridRoute4RTDETR
+criterion: YOLO11LFSCCriterion
+postprocessor: RTDETRPostProcessor
+output_dir: ./output/competition25_route4/yolo11l_final_eval
+selection_enabled: True
+selection_score_threshold: 0.60
+selection_iou_threshold: 0.50
+
+SAHybridRoute4RTDETR:
+  backbone: PResNet
+  sa_router: {type: SARouter, in_channels: 2048, num_routes: 4, gamma: 1.0}
+  fsc_head:
+    type: YOLO11LFSCHead
+    in_channels: [512, 1024, 2048]
+    reg_max: 16
+    num_classes: 25
+    fsc_class_id: 24
+  x_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 384, dim_feedforward: 2048, expansion: 1.0}
+  x_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [384, 384, 384]
+    hidden_dim: 384
+    num_layers: 6
+    semantic_classifier_enabled: true
+    semantic_prototype_path: ./assets/competition25/remoteclip_prototypes_comp25_tensor.pth
+    semantic_class_names_path: ./assets/competition25/remoteclip_prompts_comp25.json
+    semantic_gate_init: 0.01
+    semantic_gate_max: 0.50
+    semantic_temperature: 0.07
+    semantic_center_logits: true
+    semantic_share_projection: false
+    semantic_projection_seed: 3407
+  l_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 256, expansion: 1.0}
+  l_decoder: {type: RTDETRTransformerv2, feat_channels: [256, 256, 256], hidden_dim: 256, num_layers: 6}
+  m_encoder: {type: HybridEncoder, in_channels: [512, 1024, 2048], hidden_dim: 256, expansion: 0.5}
+  m_decoder: {type: RTDETRTransformerv2, feat_channels: [256, 256, 256], hidden_dim: 256, num_layers: 6, eval_idx: 2}
+  fsc_class_id: 24
+  fsc_nms_iou: 0.60
+  num_queries: 300
+
+PResNet:
+  return_idx: [1, 2, 3]
+
+RTDETRPostProcessor:
+  num_top_queries: 300
