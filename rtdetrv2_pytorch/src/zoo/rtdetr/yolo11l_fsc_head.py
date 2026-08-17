@@ -249,7 +249,7 @@ class YOLO11LFSCCriterion(nn.Module):
                 quality[mask] = (
                     values / values.max().clamp_min(1e-9)
                     * ious[mask, gt_index].max()
-                )
+                ).to(quality.dtype)
         return foreground, quality, matched
 
     def _dfl(self, logits, targets):
