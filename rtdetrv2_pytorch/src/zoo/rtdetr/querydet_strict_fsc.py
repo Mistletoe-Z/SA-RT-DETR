@@ -8,6 +8,7 @@ global class-24 output contract.
 
 from pathlib import Path
 import sys
+from types import MethodType
 
 import torch
 import torch.nn as nn
@@ -22,6 +23,7 @@ if str(_QUERYDET_ROOT) not in sys.path:
 
 from detectron2.config import get_cfg  # noqa: E402
 from detectron2.layers import ShapeSpec  # noqa: E402
+from detectron2.modeling.anchor_generator import _create_grid_offsets  # noqa: E402
 from detectron2.modeling.backbone import Backbone  # noqa: E402
 from detectron2.structures import Boxes, Instances  # noqa: E402
 from detectron2.utils.events import EventStorage  # noqa: E402
@@ -67,6 +69,38 @@ def _cxcywh_to_xyxy(boxes):
 def _xyxy_to_cxcywh(boxes):
     low, high = boxes.split(2, dim=-1)
     return torch.cat(((low + high) / 2, high - low), dim=-1)
+
+
+def _detectron2_compat_grid_anchors(anchor_generator, grid_sizes):
+    """Run QueryDet's original anchor math with the current Detectron2 API.
+
+    QueryDet's 2021 implementation passes ``base_anchors.device`` to
+    ``_create_grid_offsets``. Detectron2 0.6 expects the reference tensor and
+    reads ``reference.device`` itself. Everything after that call is kept
+    identical to the vendored QueryDet implementation.
+    """
+    anchors = []
+    centers = []
+    for size, stride, base_anchors in zip(
+        grid_sizes, anchor_generator.strides, anchor_generator.cell_anchors
+    ):
+        shift_x, shift_y = _create_grid_offsets(
+            size, stride, anchor_generator.offset, base_anchors
+        )
+        shifts = torch.stack((shift_x, shift_y, shift_x, shift_y), dim=1)
+        center = torch.stack((shift_x, shift_y), dim=1)
+        anchors.append(
+            (shifts.view(-1, 1, 4) + base_anchors.view(1, -1, 4)).reshape(-1, 4)
+        )
+        centers.append(center.view(-1, 2))
+    return anchors, centers
+
+
+def _install_detectron2_anchor_compat(querydet):
+    for generator in (querydet.anchor_generator, querydet.query_anchor_generator):
+        generator._grid_anchors = MethodType(
+            _detectron2_compat_grid_anchors, generator
+        )
 
 
 def _load_optional_checkpoint(model, checkpoint_path, source_class):
@@ -132,6 +166,7 @@ class QueryDetStrictFSCHead(nn.Module):
         cfg.freeze()
 
         self.querydet = RetinaNetQueryDet(cfg)
+        _install_detectron2_anchor_compat(self.querydet)
         # FPN and its top block remain the official Detectron2 modules. Only
         # the bottom-up ResNet is replaced by the PResNet feature interface.
         self.querydet.backbone.bottom_up = _ExternalPResNetBottomUp()
@@ -256,4 +291,3 @@ class QueryDetStrictFSCCriterion(nn.Module):
 
     def forward(self, outputs, targets, **kwargs):
         return outputs["querydet_losses"]
-

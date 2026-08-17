@@ -31,6 +31,10 @@ def main():
         "matcher": type(q.matcher).__name__,
         "anchor_generator": type(q.anchor_generator).__name__,
         "query_anchor_generator": type(q.query_anchor_generator).__name__,
+        "anchor_api_compatibility_shim": (
+            "Only _create_grid_offsets reference argument changed from "
+            "base_anchors.device to base_anchors; anchor math is unchanged"
+        ),
         "query_infer": type(q.qInfer).__name__,
         "query_train_levels": list(q.query_layer_train),
         "whole_test_levels": list(q.layers_whole_test),
@@ -46,4 +50,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
