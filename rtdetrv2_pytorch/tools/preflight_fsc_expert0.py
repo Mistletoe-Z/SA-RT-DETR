@@ -14,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
     config = YAMLConfig(args.config)
     model = config.model
@@ -34,6 +35,13 @@ def main():
         for target in targets
     ):
         raise RuntimeError("A bin0 batch contains non-FSC annotations")
+    device = torch.device(args.device)
+    model.to(device)
+    images = images.to(device)
+    targets = [
+        {key: value.to(device) for key, value in target.items()}
+        for target in targets
+    ]
     model.train()
     outputs = model(images, targets)
     losses = config.criterion(outputs, targets)
