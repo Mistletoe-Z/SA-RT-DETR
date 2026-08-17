@@ -25,8 +25,13 @@ if str(_VENDOR_ROOT) not in sys.path:
 
 from ultralytics.nn.tasks import DetectionModel  # noqa: E402
 from ultralytics.utils.loss import v8DetectionLoss  # noqa: E402
+from ultralytics.utils.nms import non_max_suppression  # noqa: E402
 
-__all__ = ["YOLO11LStrictFSCHead", "YOLO11LStrictFSCCriterion"]
+__all__ = [
+    "YOLO11LStrictFSCHead",
+    "YOLO11LStrictFSCCriterion",
+    "YOLO11LOfficialPostProcessor",
+]
 
 
 def _unwrap_checkpoint(path):
@@ -151,6 +156,8 @@ class YOLO11LStrictFSCHead(nn.Module):
             "pred_logits": logits,
             "pred_boxes": boxes.clamp(0, 1),
             "yolo_raw": train_raw,
+            "yolo_decoded": decoded,
+            "yolo_input_size": tuple(image_size),
         }
 
 
@@ -217,3 +224,41 @@ class YOLO11LStrictFSCCriterion(nn.Module):
             "loss_fsc_cls": loss[1],
             "loss_fsc_dfl": loss[2],
         }
+
+
+@register()
+class YOLO11LOfficialPostProcessor(nn.Module):
+    """Apply the vendored Ultralytics NMS and map local FSC to class 24."""
+
+    def __init__(self, score_threshold=0.001, nms_iou_threshold=0.70,
+                 max_detections=300, fsc_class_id=24):
+        super().__init__()
+        self.score_threshold = float(score_threshold)
+        self.nms_iou_threshold = float(nms_iou_threshold)
+        self.max_detections = int(max_detections)
+        self.fsc_class_id = int(fsc_class_id)
+
+    def forward(self, outputs, orig_target_sizes):
+        detections = non_max_suppression(
+            outputs["yolo_decoded"],
+            conf_thres=self.score_threshold,
+            iou_thres=self.nms_iou_threshold,
+            max_det=self.max_detections,
+            nc=1,
+        )
+        input_h, input_w = outputs["yolo_input_size"]
+        results = []
+        for detection, size in zip(detections, orig_target_sizes):
+            boxes = detection[:, :4].clone()
+            scale = torch.stack((size[1], size[0], size[1], size[0])).to(boxes)
+            scale /= boxes.new_tensor([input_w, input_h, input_w, input_h])
+            boxes *= scale
+            results.append({
+                "labels": torch.full(
+                    (len(detection),), self.fsc_class_id,
+                    dtype=torch.long, device=detection.device,
+                ),
+                "boxes": boxes,
+                "scores": detection[:, 4],
+            })
+        return results

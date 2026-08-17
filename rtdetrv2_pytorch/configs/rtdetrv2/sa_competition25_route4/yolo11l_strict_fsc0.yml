@@ -9,7 +9,7 @@ __include__: [
 task: detection
 model: FSCExpert0Model
 criterion: YOLO11LStrictFSCCriterion
-postprocessor: FSCDensePostProcessor
+postprocessor: YOLO11LOfficialPostProcessor
 seed: 3407
 use_amp: True
 use_ema: True
@@ -74,7 +74,7 @@ YOLO11LStrictFSCCriterion:
   dfl_weight: 1.5
   fsc_class_id: 24
 
-FSCDensePostProcessor:
+YOLO11LOfficialPostProcessor:
   score_threshold: 0.001
   nms_iou_threshold: 0.70
   max_detections: 300
@@ -93,4 +93,3 @@ optimizer:
 
 lr_scheduler: {type: CosineAnnealingLR, T_max: 100, eta_min: 0.0001}
 lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}
-
