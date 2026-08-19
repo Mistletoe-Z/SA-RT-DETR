@@ -23,6 +23,8 @@ class SARoutedRTDETR(nn.Module):
         "l_decoder",
         "m_encoder",
         "m_decoder",
+        "x_teacher_encoder",
+        "x_teacher_decoder",
     ]
     route_names = ("x", "l", "m")
 
@@ -36,6 +38,8 @@ class SARoutedRTDETR(nn.Module):
         l_decoder,
         m_encoder,
         m_decoder,
+        x_teacher_encoder=None,
+        x_teacher_decoder=None,
         freeze_backbone=False,
         freeze_sa_router=False,
         freeze_experts=False,
@@ -44,6 +48,8 @@ class SARoutedRTDETR(nn.Module):
         predicted_route_probability=0.0,
         trainable_parameter_patterns=None,
         trainable_class_rows=None,
+        routed_num_classes=31,
+        foreground_num_classes=25,
     ):
         super().__init__()
         self.backbone = backbone
@@ -53,6 +59,17 @@ class SARoutedRTDETR(nn.Module):
             "l": RTDETRExpert(l_encoder, l_decoder),
             "m": RTDETRExpert(m_encoder, m_decoder),
         })
+        self.x_teacher = (
+            RTDETRExpert(x_teacher_encoder, x_teacher_decoder)
+            if x_teacher_encoder is not None and x_teacher_decoder is not None
+            else None
+        )
+        self.routed_num_classes = int(routed_num_classes)
+        self.foreground_num_classes = int(foreground_num_classes)
+        if self.routed_num_classes < self.foreground_num_classes:
+            raise ValueError("routed_num_classes must include foreground classes")
+        if self.x_teacher is not None:
+            self._set_trainable(self.x_teacher, False)
         valid_modes = {
             "router_only",
             "oracle",
@@ -224,20 +241,34 @@ class SARoutedRTDETR(nn.Module):
                 "indices": indices,
                 "outputs": self.experts[name](selected_features, selected_targets),
             }
+            if name == "x" and self.training and self.x_teacher is not None:
+                self.x_teacher.eval()
+                with torch.no_grad():
+                    expert_outputs[name]["teacher_outputs"] = self.x_teacher(
+                        selected_features, selected_targets
+                    )
         return expert_outputs
 
-    @staticmethod
-    def _scatter_eval_outputs(expert_outputs, batch_size):
+    def _scatter_eval_outputs(self, expert_outputs, batch_size):
         first = next(iter(expert_outputs.values()))["outputs"]
-        logits = first["pred_logits"].new_empty(
-            (batch_size,) + tuple(first["pred_logits"].shape[1:])
+        logits = first["pred_logits"].new_full(
+            (batch_size, first["pred_logits"].shape[1], self.routed_num_classes),
+            -1.0e8,
         )
         boxes = first["pred_boxes"].new_empty(
             (batch_size,) + tuple(first["pred_boxes"].shape[1:])
         )
         for routed in expert_outputs.values():
             indices = routed["indices"]
-            logits.index_copy_(0, indices, routed["outputs"]["pred_logits"])
+            routed_logits = routed["outputs"]["pred_logits"]
+            if routed_logits.shape[-1] > self.routed_num_classes:
+                raise ValueError("Expert emitted more classes than routed output")
+            padded = logits.new_full(
+                (routed_logits.shape[0], routed_logits.shape[1], self.routed_num_classes),
+                -1.0e8,
+            )
+            padded[..., :routed_logits.shape[-1]] = routed_logits
+            logits.index_copy_(0, indices, padded)
             boxes.index_copy_(0, indices, routed["outputs"]["pred_boxes"])
         return {"pred_logits": logits, "pred_boxes": boxes}
 

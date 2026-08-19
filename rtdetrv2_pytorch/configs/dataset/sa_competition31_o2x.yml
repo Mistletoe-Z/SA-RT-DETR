@@ -1,0 +1,50 @@
+task: detection
+remap_mscoco_category: False
+
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: RotatedSARoutedCocoDetection
+    img_folder: ${O2_X_DATA_ROOT}/images/train
+    ann_file: ${O2_X_DATA_ROOT}/sa_coco_obb/instances_train.json
+    sa_target_mode: soft
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: RandomPhotometricDistort, p: 0.5}
+        - {type: Resize, size: [640, 640]}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+        - {type: ConvertBoxes, fmt: cxcywh, normalize: true}
+  shuffle: True
+  num_workers: 8
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+  total_batch_size: 8
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: RotatedSARoutedCocoDetection
+    img_folder: ${O2_X_DATA_ROOT}/images/val
+    ann_file: ${O2_X_DATA_ROOT}/sa_coco_obb/instances_val.json
+    sa_target_mode: soft
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: Resize, size: [640, 640]}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+  shuffle: False
+  num_workers: 8
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+  total_batch_size: 16
+
+evaluator:
+  type: CocoEvaluator
+  iou_types: ['bbox']

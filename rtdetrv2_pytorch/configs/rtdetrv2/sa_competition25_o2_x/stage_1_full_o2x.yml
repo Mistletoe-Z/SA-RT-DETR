@@ -1,0 +1,21 @@
+__include__: ['./base.yml']
+
+tuning: ./output/competition25_o2_x/stage_0_head_warmup/best.pth
+output_dir: ./output/competition25_o2_x/stage_1_full_o2x
+epoches: 48
+
+SARoutedRTDETR:
+  trainable_parameter_patterns: ['^experts\.x\.']
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.x\.decoder)(?=.*(?:enc_score_head|dec_score_head|denoising_class_embed)).*$', lr: 0.0002, name: class_heads}
+    - {params: '^(?=.*experts\.x)(?!.*(?:enc_score_head|dec_score_head|denoising_class_embed|norm|bn)).*$', lr: 0.0001, name: o2_main}
+    - {params: '^(?=.*experts\.x)(?!.*(?:enc_score_head|dec_score_head|denoising_class_embed))(?=.*(?:norm|bn)).*$', lr: 0.0001, weight_decay: 0.0, name: o2_norm}
+  lr: 0.0001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 48, eta_min: 0.00002}
+lr_warmup_scheduler: ~

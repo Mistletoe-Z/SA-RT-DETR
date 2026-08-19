@@ -56,6 +56,8 @@ def match_fixed_threshold_detections(
     input_size,
     score_threshold=0.5,
     iou_threshold=0.5,
+    vehicle_iou_threshold=None,
+    vehicle_class_ids=(),
     route_id=None,
     num_classes=None,
 ):
@@ -110,7 +112,13 @@ def match_fixed_threshold_detections(
             gt_boxes.index_select(0, candidate_tensor),
         )[0]
         best_iou, best_offset = ious.max(dim=0)
-        if float(best_iou) >= iou_threshold:
+        required_iou = (
+            float(vehicle_iou_threshold)
+            if vehicle_iou_threshold is not None
+            and pred_label in set(int(value) for value in vehicle_class_ids)
+            else float(iou_threshold)
+        )
+        if float(best_iou) >= required_iou:
             matched_gt.add(candidates[int(best_offset)])
             true_positives += 1
             class_counts[pred_label]["tp"] += 1
@@ -578,6 +586,8 @@ def evaluate(
     device,
     selection_score_threshold=None,
     selection_iou_threshold=0.5,
+    selection_vehicle_iou_threshold=None,
+    selection_vehicle_class_ids=(),
     num_detection_classes=None,
     detection_class_names=None,
     competition_groups=None,
@@ -621,10 +631,10 @@ def evaluate(
         output_num_classes = int(outputs["pred_logits"].shape[-1])
         if resolved_num_classes is None:
             resolved_num_classes = output_num_classes
-        elif output_num_classes != resolved_num_classes:
+        elif output_num_classes < resolved_num_classes:
             raise ValueError(
                 f"Model outputs {output_num_classes} classes, expected "
-                f"{resolved_num_classes}"
+                f"at least {resolved_num_classes}"
             )
         if "sa_probs" in outputs and all(
             "sa_soft_label" in target for target in targets
@@ -664,6 +674,8 @@ def evaluate(
                     input_size,
                     score_threshold=selection_score_threshold,
                     iou_threshold=selection_iou_threshold,
+                    vehicle_iou_threshold=selection_vehicle_iou_threshold,
+                    vehicle_class_ids=selection_vehicle_class_ids,
                     route_id=int(route_id),
                     num_classes=resolved_num_classes,
                 )
@@ -739,6 +751,10 @@ def evaluate(
         stats.update(competition_stats)
         stats["selection_score_threshold"] = float(selection_score_threshold)
         stats["selection_iou_threshold"] = float(selection_iou_threshold)
+        stats["selection_vehicle_iou_threshold"] = (
+            None if selection_vehicle_iou_threshold is None
+            else float(selection_vehicle_iou_threshold)
+        )
         if dist_utils.is_main_process():
             branch_text = " | ".join(
                 (

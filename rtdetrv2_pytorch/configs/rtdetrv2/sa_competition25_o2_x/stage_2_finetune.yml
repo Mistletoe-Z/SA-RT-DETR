@@ -1,0 +1,19 @@
+__include__: ['./base.yml']
+
+tuning: ./output/competition25_o2_x/stage_1_full_o2x/best.pth
+output_dir: ./output/competition25_o2_x/stage_2_finetune
+epoches: 18
+
+SARoutedRTDETR:
+  trainable_parameter_patterns: ['^experts\.x\.']
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.x)(?=.*(?:norm|bn)).*$', lr: 0.00002, weight_decay: 0.0, name: o2_norm}
+  lr: 0.00002
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 18, eta_min: 0.000005}
+lr_warmup_scheduler: ~

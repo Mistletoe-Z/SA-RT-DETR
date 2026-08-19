@@ -17,6 +17,9 @@ from .rtdetrv2_criterion import RTDETRCriterionv2
 from .sa_router import SARouter
 from .sa_rtdetr import SARoutedRTDETR
 from .sa_rtdetr_criterion import SARoutedRTDETRCriterion
+from .o2_rotated_decoder import O2RotatedRTDETRTransformerv2
+from .o2_rotated_matcher import O2MixedHungarianMatcher
+from .o2_rotated_criterion import O2MixedRotatedCriterion
 from .sa_expert_adapt_rtdetr import SAExpertAdaptRTDETR
 from .sa_expert_adapt_criterion import SAExpertAdaptCriterion
 from .sa_expert_m_refine_rtdetr import SAExpertMRefineRTDETR

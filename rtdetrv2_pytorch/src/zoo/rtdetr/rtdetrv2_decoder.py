@@ -149,9 +149,34 @@ class MSDeformableAttention(nn.Module):
             num_points_scale = self.num_points_scale.to(dtype=query.dtype).unsqueeze(-1)
             offset = sampling_offsets * num_points_scale * reference_points[:, :, None, :, 2:] * self.offset_scale
             sampling_locations = reference_points[:, :, None, :, :2] + offset
+        elif reference_points.shape[-1] == 5:
+            # O2-RTDETR rotated deformable attention.  Offsets are scaled by
+            # the reference width/height and then rotated by the box angle.
+            num_points_scale = self.num_points_scale.to(
+                dtype=query.dtype
+            ).unsqueeze(-1)
+            local = (
+                sampling_offsets
+                * num_points_scale
+                * reference_points[:, :, None, :, 2:4]
+                * self.offset_scale
+            )
+            angle = reference_points[:, :, None, :, 4:5] * math.pi
+            cosine, sine = angle.cos(), angle.sin()
+            local_x, local_y = local.unbind(-1)
+            rotated = torch.stack(
+                (
+                    local_x * cosine.squeeze(-1) - local_y * sine.squeeze(-1),
+                    local_x * sine.squeeze(-1) + local_y * cosine.squeeze(-1),
+                ),
+                dim=-1,
+            )
+            sampling_locations = (
+                reference_points[:, :, None, :, :2] + rotated
+            )
         else:
             raise ValueError(
-                "Last dim of reference_points must be 2 or 4, but get {} instead.".
+                "Last dim of reference_points must be 2, 4, or 5, but get {} instead.".
                 format(reference_points.shape[-1]))
 
         output = self.ms_deformable_attn_core(value, value_spatial_shapes, sampling_locations, attention_weights, self.num_points_list)
@@ -699,6 +724,17 @@ class RTDETRTransformerv2(nn.Module):
 
         return topk_memory, topk_logits, topk_coords
 
+    def _get_denoising_group(self, targets):
+        return get_contrastive_denoising_training_group(
+            targets,
+            self.num_classes,
+            self.num_queries,
+            self.denoising_class_embed,
+            num_denoising=self.num_denoising,
+            label_noise_ratio=self.label_noise_ratio,
+            box_noise_scale=self.box_noise_scale,
+        )
+
 
     def forward(self, feats, targets=None):
         self.semantic_last_base_logits = {}
@@ -711,13 +747,7 @@ class RTDETRTransformerv2(nn.Module):
         # prepare denoising training
         if self.training and self.num_denoising > 0:
             denoising_logits, denoising_bbox_unact, attn_mask, dn_meta = \
-                get_contrastive_denoising_training_group(targets, \
-                    self.num_classes, 
-                    self.num_queries, 
-                    self.denoising_class_embed, 
-                    num_denoising=self.num_denoising, 
-                    label_noise_ratio=self.label_noise_ratio, 
-                    box_noise_scale=self.box_noise_scale, )
+                self._get_denoising_group(targets)
         else:
             denoising_logits, denoising_bbox_unact, attn_mask, dn_meta = None, None, None, None
 

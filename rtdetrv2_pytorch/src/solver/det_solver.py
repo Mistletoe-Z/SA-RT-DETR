@@ -262,6 +262,12 @@ class DetSolver(BaseSolver):
                     if args.selection_enabled else None
                 ),
                 selection_iou_threshold=args.selection_iou_threshold,
+                selection_vehicle_iou_threshold=getattr(
+                    args, "selection_vehicle_iou_threshold", None
+                ),
+                selection_vehicle_class_ids=getattr(
+                    args, "selection_vehicle_class_ids", ()
+                ),
                 num_detection_classes=(
                     len(args.detection_class_names)
                     if args.detection_class_names else None
@@ -409,6 +415,12 @@ class DetSolver(BaseSolver):
                 if self.cfg.selection_enabled else None
             ),
             selection_iou_threshold=self.cfg.selection_iou_threshold,
+            selection_vehicle_iou_threshold=getattr(
+                self.cfg, "selection_vehicle_iou_threshold", None
+            ),
+            selection_vehicle_class_ids=getattr(
+                self.cfg, "selection_vehicle_class_ids", ()
+            ),
             num_detection_classes=(
                 len(self.cfg.detection_class_names)
                 if self.cfg.detection_class_names else None

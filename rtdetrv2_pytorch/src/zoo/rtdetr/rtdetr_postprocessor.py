@@ -32,12 +32,22 @@ class RTDETRPostProcessor(nn.Module):
         num_classes=80, 
         use_focal_loss=True, 
         num_top_queries=300, 
-        remap_mscoco_category=False
+        remap_mscoco_category=False,
+        foreground_num_classes=None,
+        output_num_classes=None,
     ) -> None:
         super().__init__()
         self.use_focal_loss = use_focal_loss
         self.num_top_queries = num_top_queries
-        self.num_classes = int(num_classes)
+        self.num_classes = int(
+            output_num_classes if output_num_classes is not None else num_classes
+        )
+        self.foreground_num_classes = (
+            int(foreground_num_classes)
+            if foreground_num_classes is not None else self.num_classes
+        )
+        if not 0 < self.foreground_num_classes <= self.num_classes:
+            raise ValueError("foreground_num_classes must be in 1..num_classes")
         self.remap_mscoco_category = remap_mscoco_category 
         self.deploy_mode = False 
 
@@ -53,12 +63,15 @@ class RTDETRPostProcessor(nn.Module):
         bbox_pred *= orig_target_sizes.repeat(1, 2).unsqueeze(1)
 
         if self.use_focal_loss:
-            scores = F.sigmoid(logits)
+            # Auxiliary background categories are trained as ordinary classes
+            # but are removed before deployment top-K exactly as specified by
+            # the competition protocol.
+            scores = F.sigmoid(logits[..., :self.foreground_num_classes])
             scores, index = torch.topk(scores.flatten(1), self.num_top_queries, dim=-1)
             # TODO for older tensorrt
             # labels = index % self.num_classes
-            labels = mod(index, self.num_classes)
-            index = index // self.num_classes
+            labels = mod(index, self.foreground_num_classes)
+            index = index // self.foreground_num_classes
             boxes = bbox_pred.gather(dim=1, index=index.unsqueeze(-1).repeat(1, 1, bbox_pred.shape[-1]))
             
         else:

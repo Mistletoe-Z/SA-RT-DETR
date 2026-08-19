@@ -1,0 +1,161 @@
+__include__: [
+  '../../runtime.yml',
+  '../include/dataloader.yml',
+  '../include/optimizer.yml',
+  '../include/rtdetrv2_r50vd.yml',
+  '../../dataset/sa_competition31_o2x.yml',
+]
+
+model: SARoutedRTDETR
+criterion: SARoutedRTDETRCriterion
+postprocessor: RTDETRPostProcessor
+seed: 3407
+use_amp: True
+use_ema: True
+clip_max_norm: 0.1
+checkpoint_freq: 1
+sync_bn: False
+find_unused_parameters: False
+
+# Competition output remains IDs 0..24.  IDs 25..30 are train-only hard
+# negatives and are removed before deployment top-K.
+num_classes: 25
+RTDETRPostProcessor:
+  output_num_classes: 31
+  foreground_num_classes: 25
+  num_top_queries: 300
+
+selection_enabled: True
+selection_score_threshold: 0.60
+selection_iou_threshold: 0.50
+selection_vehicle_iou_threshold: 0.35
+selection_vehicle_class_ids: [24]
+selection_min_competition_recall: 0.0
+selection_max_competition_fdr: 1.0
+
+SARoutedRTDETR:
+  backbone: PResNet
+  sa_router:
+    type: SARouter
+    in_channels: 2048
+    num_routes: 3
+    gamma: 1.0
+  x_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 256
+    dim_feedforward: 1024
+    expansion: 1.0
+  x_decoder:
+    type: O2RotatedRTDETRTransformerv2
+    o2_num_classes: 31
+    feat_channels: [256, 256, 256]
+    hidden_dim: 256
+    num_layers: 6
+    num_queries: 300
+    num_denoising: 100
+    label_noise_ratio: 0.5
+    box_noise_scale: 1.0
+  l_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 256
+    expansion: 1.0
+  l_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [256, 256, 256]
+    hidden_dim: 256
+    num_layers: 6
+  m_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 256
+    expansion: 0.5
+  m_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [256, 256, 256]
+    hidden_dim: 256
+    num_layers: 6
+    eval_idx: 2
+  x_teacher_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 384
+    dim_feedforward: 2048
+    expansion: 1.0
+  x_teacher_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [384, 384, 384]
+    hidden_dim: 384
+    num_layers: 6
+    # The frozen teacher must reproduce the strengthened XM baseline exactly.
+    # Its checkpoint contains the RemoteCLIP projection, prototypes and gates;
+    # omitting them would silently change the teacher targets.
+    semantic_classifier_enabled: True
+    semantic_prototype_path: ./assets/competition25/remoteclip_prototypes_comp25_tensor.pth
+    semantic_class_names_path: ./assets/competition25/remoteclip_prompts_comp25.json
+    semantic_gate_init: 0.01
+    semantic_gate_max: 0.50
+    semantic_temperature: 0.07
+    semantic_center_logits: True
+    semantic_share_projection: False
+    semantic_projection_seed: 3407
+  routed_num_classes: 31
+  foreground_num_classes: 25
+  freeze_backbone: True
+  freeze_sa_router: True
+  freeze_experts: True
+  training_route_mode: oracle
+
+PResNet:
+  depth: 50
+  variant: d
+  freeze_at: 0
+  return_idx: [1, 2, 3]
+  num_stages: 4
+  freeze_norm: True
+  pretrained: False
+
+O2MixedHungarianMatcher:
+  cost_class: 2.0
+  cost_chamfer: 5.0
+  cost_kld: 2.0
+  alpha: 0.25
+  gamma: 2.0
+
+O2MixedRotatedCriterion:
+  matcher: O2MixedHungarianMatcher
+  num_classes: 31
+  weight_dict: {loss_vfl: 1.0, loss_bbox: 5.0, loss_giou: 2.0}
+  losses: [vfl, boxes]
+  alpha: 0.75
+  gamma: 2.0
+
+SARoutedRTDETRCriterion:
+  detection_criterion: RTDETRCriterionv2
+  x_detection_criterion: O2MixedRotatedCriterion
+  sa_target_mode: soft
+  sa_loss_weight: 0.0
+  detection_loss_weight: 1.0
+  expert_loss_reduction: sum
+  expert_loss_weights: [1.0, 1.0, 1.0]
+  semantic_alignment_loss_weight: 0.0
+  x_distillation_weight: 0.5
+  x_distillation_box_weight: 2.0
+  x_distillation_score_threshold: 0.30
+  x_distillation_max_queries: 100
+
+ema:
+  type: ModelEMA
+  decay: 0.9999
+  warmups: 2000
+
+train_dataloader:
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+
+val_dataloader:
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~

@@ -13,12 +13,13 @@ __all__ = ["SARoutedRTDETRCriterion"]
 
 @register()
 class SARoutedRTDETRCriterion(nn.Module):
-    __inject__ = ["detection_criterion"]
+    __inject__ = ["detection_criterion", "x_detection_criterion"]
     route_names = ("x", "l", "m")
 
     def __init__(
         self,
         detection_criterion,
+        x_detection_criterion=None,
         sa_loss_weight=1.0,
         detection_loss_weight=1.0,
         expert_loss_weights=(1.0, 1.0, 1.0),
@@ -26,6 +27,10 @@ class SARoutedRTDETRCriterion(nn.Module):
         expert_loss_reduction="sample",
         sample_weighted=None,
         semantic_alignment_loss_weight=0.0,
+        x_distillation_weight=0.0,
+        x_distillation_box_weight=1.0,
+        x_distillation_score_threshold=0.3,
+        x_distillation_max_queries=100,
     ):
         super().__init__()
         if len(expert_loss_weights) != 3:
@@ -39,6 +44,10 @@ class SARoutedRTDETRCriterion(nn.Module):
                 "expert_loss_reduction must be sample, equal, or sum"
             )
         self.detection_criterion = detection_criterion
+        self.x_detection_criterion = (
+            x_detection_criterion
+            if x_detection_criterion is not None else detection_criterion
+        )
         self.sa_loss_weight = float(sa_loss_weight)
         self.detection_loss_weight = float(detection_loss_weight)
         self.expert_loss_weights = tuple(float(v) for v in expert_loss_weights)
@@ -49,6 +58,85 @@ class SARoutedRTDETRCriterion(nn.Module):
         )
         if self.semantic_alignment_loss_weight < 0:
             raise ValueError("semantic_alignment_loss_weight must be non-negative")
+        self.x_distillation_weight = float(x_distillation_weight)
+        self.x_distillation_box_weight = float(x_distillation_box_weight)
+        self.x_distillation_score_threshold = float(
+            x_distillation_score_threshold
+        )
+        self.x_distillation_max_queries = int(x_distillation_max_queries)
+
+    def _x_set_distillation_loss(self, student, teacher):
+        """Hungarian set distillation from frozen old-X aircraft outputs."""
+        if self.x_distillation_weight <= 0:
+            return {}
+        pseudo_targets = []
+        teacher_kept = []
+        for logits, boxes in zip(teacher["pred_logits"], teacher["pred_boxes"]):
+            aircraft_scores = logits[:, 4:24].sigmoid()
+            confidence, relative_label = aircraft_scores.max(-1)
+            keep = torch.nonzero(
+                confidence >= self.x_distillation_score_threshold,
+                as_tuple=True,
+            )[0]
+            if keep.numel() > self.x_distillation_max_queries:
+                keep = keep[torch.topk(
+                    confidence[keep], self.x_distillation_max_queries
+                ).indices]
+            kept_boxes = boxes[keep]
+            labels = relative_label[keep] + 4
+            rboxes = torch.cat((
+                kept_boxes,
+                kept_boxes.new_full((len(kept_boxes), 1), 0.5),
+            ), -1)
+            pseudo_targets.append({
+                "labels": labels,
+                "boxes": kept_boxes,
+                "rboxes": rboxes,
+                "obb_valid": torch.zeros(
+                    len(kept_boxes), dtype=torch.bool, device=boxes.device
+                ),
+            })
+            teacher_kept.append((keep, logits[keep], kept_boxes))
+        matched = self.x_detection_criterion.matcher(
+            {
+                "pred_logits": student["pred_logits"],
+                "pred_boxes": student["pred_boxes"],
+                "pred_rboxes": student["pred_rboxes"],
+            },
+            pseudo_targets,
+        )["indices"]
+        classification, localization, count = [], [], 0
+        for batch_index, (source, destination) in enumerate(matched):
+            if source.numel() == 0:
+                continue
+            _, teacher_logits, teacher_boxes = teacher_kept[batch_index]
+            source = source.to(student["pred_logits"].device)
+            destination = destination.to(student["pred_logits"].device)
+            classification.append(F.binary_cross_entropy_with_logits(
+                student["pred_logits"][batch_index, source, 4:24],
+                teacher_logits[destination, 4:24].sigmoid(),
+                reduction="sum",
+            ))
+            localization.append(F.l1_loss(
+                student["pred_boxes"][batch_index, source],
+                teacher_boxes[destination],
+                reduction="sum",
+            ))
+            count += source.numel()
+        if count == 0:
+            zero = student["pred_logits"].sum() * 0.0
+            return {"loss_distill_cls": zero, "loss_distill_box": zero}
+        return {
+            "loss_distill_cls": (
+                torch.stack(classification).sum() / count
+                * self.x_distillation_weight
+            ),
+            "loss_distill_box": (
+                torch.stack(localization).sum() / count
+                * self.x_distillation_weight
+                * self.x_distillation_box_weight
+            ),
+        }
 
     def _semantic_alignment_loss(self, outputs, targets):
         if "semantic_logits" not in outputs:
@@ -191,7 +279,11 @@ class SARoutedRTDETRCriterion(nn.Module):
             routed = expert_outputs[name]
             indices = routed["indices"]
             selected_targets = [targets[index] for index in indices.tolist()]
-            branch_losses = self.detection_criterion(
+            branch_criterion = (
+                self.x_detection_criterion if name == "x"
+                else self.detection_criterion
+            )
+            branch_losses = branch_criterion(
                 routed["outputs"],
                 selected_targets,
                 num_boxes_override=normalizers[route_id].item(),
@@ -203,6 +295,10 @@ class SARoutedRTDETRCriterion(nn.Module):
                         routed["outputs"], selected_targets
                     )
                 )
+            if name == "x" and "teacher_outputs" in routed:
+                branch_losses.update(self._x_set_distillation_loss(
+                    routed["outputs"], routed["teacher_outputs"]
+                ))
             for key in branch_losses:
                 if key not in template_keys:
                     template_keys.append(key)

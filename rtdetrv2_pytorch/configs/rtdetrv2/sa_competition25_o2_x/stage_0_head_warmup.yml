@@ -1,0 +1,20 @@
+__include__: ['./base.yml']
+
+tuning: ${O2_X_INIT_CHECKPOINT}
+output_dir: ./output/competition25_o2_x/stage_0_head_warmup
+epoches: 6
+
+SARoutedRTDETR:
+  trainable_parameter_patterns:
+    - '^experts\.x\.decoder\.(?:enc_score_head|dec_score_head|denoising_class_embed)'
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.x\.decoder)(?=.*(?:enc_score_head|dec_score_head|denoising_class_embed)).*$', lr: 0.0002, name: new_class_rows}
+  lr: 0.0002
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 6, eta_min: 0.0001}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 2000}
