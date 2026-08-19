@@ -2,10 +2,16 @@
 
 import argparse
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 import torch
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+)
 
 from src.core import YAMLConfig
 
