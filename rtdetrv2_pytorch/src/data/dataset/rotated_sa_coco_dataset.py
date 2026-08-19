@@ -23,6 +23,13 @@ class RotatedSARoutedCocoDetection(SARoutedCocoDetection):
     def load_item(self, idx):
         image, target = super().load_item(idx)
         image_id = self.ids[idx]
+        # The criterion consumes soft SA supervision, while oracle expert
+        # dispatch still requires the hard route id.  The base soft loader
+        # intentionally loads only the former, so carry both for this mixed
+        # OBB dataset without changing the legacy dataset contract.
+        if "sa_label" not in target:
+            image_info = self.coco.loadImgs([image_id])[0]
+            self._load_hard_target(image_id, image_info, target)
         annotations = self.coco.loadAnns(
             self.coco.getAnnIds(imgIds=[image_id])
         )
