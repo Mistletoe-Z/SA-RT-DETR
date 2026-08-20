@@ -22,6 +22,8 @@ def _metric_scalar(value):
 
 
 def _write_metric(writer, name, value, epoch):
+    if value is None:
+        return
     if isinstance(value, (list, tuple)):
         for index, item in enumerate(value):
             _write_metric(writer, f"{name}_{index}", item, epoch)

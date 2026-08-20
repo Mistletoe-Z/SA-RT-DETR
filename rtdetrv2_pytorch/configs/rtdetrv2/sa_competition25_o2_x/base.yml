@@ -32,6 +32,11 @@ selection_vehicle_iou_threshold: 0.35
 selection_vehicle_class_ids: [24]
 selection_min_competition_recall: 0.0
 selection_max_competition_fdr: 1.0
+detection_class_names: [HM, LQS, QHS, MS, A1_SU-35, A2_C-130, A3_C-17, A4_C-5, A5_F-16, A6_TU-160, A7_E-3, A8_B-52, A9_P-3C, A10_B-1B, A11_E-8, A12_TU-22, A13_F-15, A14_KC-135, A15_F-22, A16_FA-18, A17_TU-95, A18_KC-10, A19_SU-34, A20_SU-24, FSC]
+competition_groups:
+  ship: [0, 1, 2, 3]
+  aircraft: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+  fsc: [24]
 
 SARoutedRTDETR:
   backbone: PResNet
@@ -102,6 +107,9 @@ SARoutedRTDETR:
     semantic_projection_seed: 3407
   routed_num_classes: 31
   foreground_num_classes: 25
+  # This isolated experiment treats the router and L/M experts as absent.
+  # Every training and validation image is dispatched to X.
+  forced_route_id: 0
   freeze_backbone: True
   freeze_sa_router: True
   freeze_experts: True

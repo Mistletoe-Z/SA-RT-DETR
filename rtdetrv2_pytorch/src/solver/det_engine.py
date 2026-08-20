@@ -73,6 +73,14 @@ def match_fixed_threshold_detections(
     gt_boxes = torch.as_tensor(target["boxes"]) * scale
     gt_labels = torch.as_tensor(target["labels"])
 
+    # Auxiliary hard-negative classes are valid training targets, but the
+    # competition evaluator is explicitly restricted to foreground IDs
+    # [0, num_classes).  Remove auxiliary GT before matching rather than
+    # counting it as a competition false negative.
+    foreground_gt = (gt_labels >= 0) & (gt_labels < int(num_classes))
+    gt_boxes = gt_boxes[foreground_gt]
+    gt_labels = gt_labels[foreground_gt]
+
     keep = result["scores"] >= score_threshold
     pred_boxes = result["boxes"][keep]
     pred_labels = result["labels"][keep]
@@ -129,8 +137,6 @@ def match_fixed_threshold_detections(
 
     for gt_index, gt_label_tensor in enumerate(gt_labels):
         gt_label = int(gt_label_tensor)
-        if not 0 <= gt_label < num_classes:
-            raise ValueError(f"Invalid ground-truth class id {gt_label}")
         if gt_index not in matched_gt:
             class_counts[gt_label]["fn"] += 1
 

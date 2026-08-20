@@ -72,6 +72,8 @@ class BaseConfig(object):
         self.selection_enabled :bool = False
         self.selection_score_threshold :float = 0.5
         self.selection_iou_threshold :float = 0.5
+        self.selection_vehicle_iou_threshold :float = None
+        self.selection_vehicle_class_ids :list = []
         self.selection_min_competition_recall :float = 0.82
         self.selection_max_competition_fdr :float = 0.20
         self.selection_global_fdr_tolerance :float = 0.005

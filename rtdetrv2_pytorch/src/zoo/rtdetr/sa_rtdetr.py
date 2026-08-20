@@ -50,6 +50,7 @@ class SARoutedRTDETR(nn.Module):
         trainable_class_rows=None,
         routed_num_classes=31,
         foreground_num_classes=25,
+        forced_route_id=None,
     ):
         super().__init__()
         self.backbone = backbone
@@ -66,6 +67,11 @@ class SARoutedRTDETR(nn.Module):
         )
         self.routed_num_classes = int(routed_num_classes)
         self.foreground_num_classes = int(foreground_num_classes)
+        self.forced_route_id = (
+            None if forced_route_id is None else int(forced_route_id)
+        )
+        if self.forced_route_id is not None and not 0 <= self.forced_route_id < 3:
+            raise ValueError("forced_route_id must be one of 0, 1, 2")
         if self.routed_num_classes < self.foreground_num_classes:
             raise ValueError("routed_num_classes must include foreground classes")
         if self.x_teacher is not None:
@@ -276,11 +282,27 @@ class SARoutedRTDETR(nn.Module):
         features = self.backbone(images)
         if len(features) != 3:
             raise ValueError(f"Expected PResNet outputs [S3,S4,S5], got {len(features)} levels")
-        sa_result = self.sa_router(features[-1])
-        route_ids = (
-            self._training_routes(targets, sa_result, images.device)
-            if self.training else sa_result["route_ids"]
-        )
+        if self.forced_route_id is None:
+            sa_result = self.sa_router(features[-1])
+            route_ids = (
+                self._training_routes(targets, sa_result, images.device)
+                if self.training else sa_result["route_ids"]
+            )
+        else:
+            batch_size = images.shape[0]
+            route_ids = torch.full(
+                (batch_size,), self.forced_route_id,
+                dtype=torch.long, device=images.device,
+            )
+            logits = features[-1].new_full((batch_size, 3), -1.0e8)
+            logits[:, self.forced_route_id] = 0.0
+            sa_result = {
+                "logits": logits,
+                "probs": torch.nn.functional.one_hot(
+                    route_ids, num_classes=3
+                ).to(dtype=features[-1].dtype),
+                "route_ids": route_ids,
+            }
         expert_outputs = {}
         if not (self.training and self.router_only):
             expert_outputs = self._run_routed_experts(

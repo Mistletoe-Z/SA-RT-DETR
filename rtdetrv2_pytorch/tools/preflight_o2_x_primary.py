@@ -71,6 +71,14 @@ def main():
             raise AssertionError(f"{name}: teacher is not frozen")
         if any(parameter.requires_grad for parameter in model.backbone.parameters()):
             raise AssertionError(f"{name}: backbone is not frozen")
+        if any(parameter.requires_grad for parameter in model.sa_router.parameters()):
+            raise AssertionError(f"{name}: SA router is not frozen")
+        for expert_name in ("l", "m"):
+            if any(
+                parameter.requires_grad
+                for parameter in model.experts[expert_name].parameters()
+            ):
+                raise AssertionError(f"{name}: {expert_name.upper()} is not frozen")
         print(
             name,
             "trainable_tensors=", len(trainable),
@@ -98,7 +106,29 @@ def main():
         {key: value.to(args.device) if hasattr(value, "to") else value for key, value in target.items()}
         for target in targets
     ]
+    forbidden_calls = {"router": 0, "l": 0, "m": 0}
+    hooks = [
+        model.sa_router.register_forward_hook(
+            lambda *_: forbidden_calls.__setitem__(
+                "router", forbidden_calls["router"] + 1
+            )
+        ),
+        model.experts["l"].register_forward_hook(
+            lambda *_: forbidden_calls.__setitem__("l", forbidden_calls["l"] + 1)
+        ),
+        model.experts["m"].register_forward_hook(
+            lambda *_: forbidden_calls.__setitem__("m", forbidden_calls["m"] + 1)
+        ),
+    ]
     outputs = model(samples, targets)
+    for hook in hooks:
+        hook.remove()
+    if any(forbidden_calls.values()):
+        raise AssertionError(f"Forbidden branch executed: {forbidden_calls}")
+    if set(outputs["expert_outputs"]) != {"x"}:
+        raise AssertionError("O2-X experiment executed a non-X expert")
+    if not torch.equal(outputs["route_ids"], torch.zeros_like(outputs["route_ids"])):
+        raise AssertionError("O2-X experiment did not force every sample to X")
     if outputs["expert_outputs"]["x"]["outputs"]["pred_logits"].shape[-1] != 31:
         raise AssertionError("O2-X does not emit 31 training classes")
     losses = criterion(outputs, targets)
