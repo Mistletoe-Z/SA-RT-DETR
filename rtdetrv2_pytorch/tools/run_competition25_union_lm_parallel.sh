@@ -9,6 +9,9 @@ export SA_COMPETITION_DATA_ROOT="${SA_COMPETITION_DATA_ROOT:-/mnt/disk/tzb/data/
 export SA_COMPETITION_EXPERT_INIT="${SA_COMPETITION_EXPERT_INIT:-/mnt/disk/tzb/checkpoint/赛题XLM-XM强化/best.pth}"
 CONDA_BIN="${CONDA_BIN:-/home/ices/miniconda3/bin/conda}"
 CONDA_ENV="${CONDA_ENV:-mmfs}"
+OPEN_FILE_LIMIT="${OPEN_FILE_LIMIT:-65535}"
+export TORCH_MULTIPROCESSING_SHARING_STRATEGY="${TORCH_MULTIPROCESSING_SHARING_STRATEGY:-file_system}"
+ulimit -n "${OPEN_FILE_LIMIT}"
 
 case "${1:-}" in
   l)
@@ -40,5 +43,7 @@ echo "Config: ${config}"
 echo "Initialization: ${SA_COMPETITION_EXPERT_INIT}"
 echo "Data: ${SA_COMPETITION_DATA_ROOT}"
 echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
+echo "Open-file limit: $(ulimit -n)"
+echo "Torch sharing strategy: ${TORCH_MULTIPROCESSING_SHARING_STRATEGY}"
 exec "${CONDA_BIN}" run --no-capture-output -n "${CONDA_ENV}" \
   python -u tools/train.py -c "${config}" --use-amp

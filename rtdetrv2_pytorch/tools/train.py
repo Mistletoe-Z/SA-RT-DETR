@@ -16,6 +16,13 @@ sys.path.insert(
 
 import argparse
 
+
+def _configure_multiprocessing_sharing():
+    strategy = os.environ.get("TORCH_MULTIPROCESSING_SHARING_STRATEGY")
+    if strategy:
+        import torch.multiprocessing as multiprocessing
+        multiprocessing.set_sharing_strategy(strategy)
+
 from src.misc import dist_utils
 from src.core import YAMLConfig, yaml_utils
 from src.solver import TASKS
@@ -125,6 +132,7 @@ def _write_run_metadata(args, cfg):
 def main(args, ) -> None:
     """main
     """
+    _configure_multiprocessing_sharing()
     dist_utils.setup_distributed(
         args.print_rank, args.print_method, seed=args.seed
     )
