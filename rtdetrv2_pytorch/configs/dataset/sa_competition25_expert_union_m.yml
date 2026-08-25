@@ -43,8 +43,8 @@ val_dataloader:
   type: DataLoader
   dataset:
     type: CocoDetection
-    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/val/images
-    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/annotations/instances_val.json
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/val/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/annotations/instances_val.json
     return_masks: False
     transforms:
       type: Compose

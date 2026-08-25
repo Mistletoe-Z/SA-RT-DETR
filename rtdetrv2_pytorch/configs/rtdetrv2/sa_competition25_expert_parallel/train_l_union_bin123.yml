@@ -3,11 +3,14 @@ __include__: [
   '../../dataset/sa_competition25_expert_union_l.yml',
 ]
 
-output_dir: ./output/competition25_expert_parallel/l_union_bin123_target_bin2
+output_dir: ./output/competition25_expert_parallel/l_union_bin123_val_bin123
 epoches: 80
 checkpoint_freq: 10
 selection_min_epochs: 30
 selection_patience: 20
+selection_competition_groups:
+  ship: [0, 1, 2, 3]
+  aircraft: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
 
 SAExpertAdaptRTDETR:
   fixed_expert: l

@@ -66,6 +66,10 @@ def active_group_metrics(test_stats, competition_groups):
 class Competition25ExpertSolver(BaseSolver):
     """Train one fixed expert and rank it by bucket-active overall F1."""
 
+    @property
+    def selection_groups(self):
+        return self.cfg.selection_competition_groups or self.cfg.competition_groups
+
     def _evaluate(self, module):
         stats, evaluator = evaluate(
             module,
@@ -80,7 +84,7 @@ class Competition25ExpertSolver(BaseSolver):
             detection_class_names=self.cfg.detection_class_names,
             competition_groups=self.cfg.competition_groups,
         )
-        stats.update(active_group_metrics(stats, self.cfg.competition_groups))
+        stats.update(active_group_metrics(stats, self.selection_groups))
         return stats, evaluator
 
     @staticmethod
@@ -279,6 +283,6 @@ class Competition25ExpertSolver(BaseSolver):
         module = self.ema.module if self.ema else self.model
         stats, _ = self._evaluate(module)
         print(json.dumps(active_group_metrics(
-            stats, self.cfg.competition_groups
+            stats, self.selection_groups
         ), indent=2))
         return stats

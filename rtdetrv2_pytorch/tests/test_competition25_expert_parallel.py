@@ -59,6 +59,22 @@ class ActiveGroupMetricTest(unittest.TestCase):
         self.assertEqual(result["det_absent_class_ids"], [0])
         self.assertEqual(result["det_absent_class_fp"], 3)
 
+    def test_supported_group_can_be_excluded_from_selection_overall(self):
+        stats = {
+            "det_class_precision": [0.8, 0.6, 0.1],
+            "det_class_recall": [0.7, 0.5, 0.2],
+            "det_class_fdr": [0.2, 0.4, 0.9],
+            "det_class_f1": [0.75, 0.55, 0.13],
+            "det_class_tp": [7, 5, 2],
+            "det_class_fp": [2, 4, 18],
+            "det_class_fn": [3, 5, 8],
+        }
+        result = active_group_metrics(
+            stats, {"ship": [0], "aircraft": [1]}
+        )
+        self.assertEqual(result["det_active_group_names"], ["ship", "aircraft"])
+        self.assertAlmostEqual(result["det_active_overall_f1"], 0.65)
+
 
 if __name__ == "__main__":
     unittest.main()
