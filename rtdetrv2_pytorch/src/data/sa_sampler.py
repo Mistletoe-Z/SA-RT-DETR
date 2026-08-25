@@ -96,10 +96,36 @@ class SAClassAwareRouteBalancedSampler(_BaseSARouteSampler):
         seed=0,
         class_balance_power=0.5,
         max_weight_ratio=5.0,
+        route_ratios=None,
+        route_groups=None,
     ):
         super().__init__(ann_file, num_samples=num_samples, seed=seed)
         self.class_balance_power = float(class_balance_power)
         self.max_weight_ratio = float(max_weight_ratio)
+        if route_groups is None:
+            route_groups = ((0,), (1,), (2,))
+        self.route_groups = tuple(tuple(int(route) for route in group)
+                                  for group in route_groups)
+        flattened = [route for group in self.route_groups for route in group]
+        if sorted(flattened) != [0, 1, 2] or any(not group for group in self.route_groups):
+            raise ValueError(
+                "route_groups must contain each of routes 0, 1 and 2 exactly once"
+            )
+        if route_ratios is None:
+            route_ratios = (1.0,) * len(self.route_groups)
+        if (len(route_ratios) != len(self.route_groups)
+                or any(float(value) < 0 for value in route_ratios)):
+            raise ValueError(
+                "route_ratios must contain one non-negative value per route group"
+            )
+        ratio_sum = sum(float(value) for value in route_ratios)
+        if ratio_sum <= 0:
+            raise ValueError("route_ratios must have a positive sum")
+        self.route_ratios = tuple(float(value) / ratio_sum for value in route_ratios)
+        self.group_indices = tuple(
+            tuple(index for route in group for index in self.route_indices[route])
+            for group in self.route_groups
+        )
         labels_by_image = defaultdict(set)
         class_frequency = Counter()
         for annotation in self.annotations:
@@ -124,8 +150,17 @@ class SAClassAwareRouteBalancedSampler(_BaseSARouteSampler):
 
     def __iter__(self):
         generator = random.Random(self.seed + self.epoch)
-        for position in range(self.num_samples):
-            route = (position + self.epoch) % 3
-            indices = self.route_indices[route]
+        expected = [self.num_samples * value for value in self.route_ratios]
+        counts = [int(value) for value in expected]
+        remainder = self.num_samples - sum(counts)
+        fractional_order = sorted(range(len(counts)),
+                                  key=lambda group: expected[group] - counts[group],
+                                  reverse=True)
+        for group in fractional_order[:remainder]:
+            counts[group] += 1
+        schedule = [group for group, count in enumerate(counts) for _ in range(count)]
+        generator.shuffle(schedule)
+        for group in schedule:
+            indices = self.group_indices[group]
             weights = [self.weights[index] for index in indices]
             yield generator.choices(indices, weights=weights, k=1)[0]

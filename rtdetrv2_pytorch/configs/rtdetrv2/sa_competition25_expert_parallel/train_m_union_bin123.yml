@@ -1,0 +1,27 @@
+__include__: [
+  './base.yml',
+  '../../dataset/sa_competition25_expert_union_m.yml',
+]
+
+output_dir: ./output/competition25_expert_parallel/m_union_bin123_target_bin3
+epoches: 80
+checkpoint_freq: 10
+selection_min_epochs: 30
+selection_patience: 20
+
+SAExpertAdaptRTDETR:
+  fixed_expert: m
+
+SAExpertAdaptCriterion:
+  expert_name: m
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.m).*$', lr: 0.0001, name: m_all}
+  lr: 0.0001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 80, eta_min: 0.00001}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}

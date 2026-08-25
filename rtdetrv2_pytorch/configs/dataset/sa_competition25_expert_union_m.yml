@@ -1,0 +1,64 @@
+__include__: ['../competition/sa_competition25.yml']
+
+task: competition25_expert_adaptation
+remap_mscoco_category: False
+
+train_dataloader:
+  type: DataLoader
+  dataset:
+    type: SARoutedCocoDetection
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/train/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/sa_annotations/instances_train.json
+    sa_target_mode: soft
+    return_masks: False
+    transforms:
+      type: Compose
+      policy: ~
+      ops:
+        - {type: RandomPhotometricDistort, p: 0.5}
+        - {type: RandomHorizontalFlip}
+        - {type: Resize, size: [640, 640]}
+        - {type: SanitizeBoundingBoxes, min_size: 1}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+        - {type: ConvertBoxes, fmt: cxcywh, normalize: true}
+  sampler:
+    type: SAClassAwareRouteBalancedSampler
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/sa_annotations/instances_train.json
+    num_samples: 7800
+    seed: 3407
+    class_balance_power: 0.5
+    max_weight_ratio: 5.0
+    # Use the same training distribution as L; only validation and capacity differ.
+    route_groups: [[0], [1, 2]]
+    route_ratios: [0.30, 0.70]
+  shuffle: False
+  total_batch_size: 16
+  num_workers: 8
+  drop_last: True
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/val/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin3_200-400/annotations/instances_val.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: Resize, size: [640, 640]}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+  shuffle: False
+  total_batch_size: 32
+  num_workers: 8
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~
+
+evaluator:
+  type: CocoEvaluator
+  iou_types: ['bbox']
