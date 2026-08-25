@@ -18,8 +18,8 @@ class SAExpertAdaptCriterion(nn.Module):
 
     def __init__(self, detection_criterion, expert_name):
         super().__init__()
-        if expert_name not in ("x", "m"):
-            raise ValueError("expert_name must be 'x' or 'm'")
+        if expert_name not in ("x", "l", "m"):
+            raise ValueError("expert_name must be 'x', 'l' or 'm'")
         self.detection_criterion = detection_criterion
         self.expert_name = expert_name
 

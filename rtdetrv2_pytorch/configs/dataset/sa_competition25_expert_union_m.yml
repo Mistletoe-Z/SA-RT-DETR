@@ -33,7 +33,7 @@ train_dataloader:
     route_ratios: [0.30, 0.70]
   shuffle: False
   total_batch_size: 16
-  num_workers: 8
+  num_workers: 4
   drop_last: True
   collate_fn:
     type: BatchImageCollateFunction
@@ -53,7 +53,7 @@ val_dataloader:
         - {type: ConvertPILImage, dtype: float32, scale: true}
   shuffle: False
   total_batch_size: 32
-  num_workers: 8
+  num_workers: 4
   drop_last: False
   collate_fn:
     type: BatchImageCollateFunction
