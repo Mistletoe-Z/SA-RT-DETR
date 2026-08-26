@@ -14,7 +14,9 @@ SARoutedRTDETR:
     o2_num_classes: 32
     o2_foreground_num_classes: 25
     fsc_class_id: 24
-    fsc_aux_veto_alpha: 0.5
+    # Internal selection is exactly standard foreground O2 top-K.  Auxiliary
+    # background logits can never consume or suppress its 300 proposals.
+    fsc_aux_veto_alpha: 0.0
 
 O2MixedRotatedCriterion:
   foreground_num_classes: 25

@@ -81,7 +81,10 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
             + score_targets
         )
         loss = F.binary_cross_entropy_with_logits(
-            logits, score_targets, weight=weight, reduction="none"
+            logits.float(),
+            score_targets.float(),
+            weight=weight.float(),
+            reduction="none",
         )
         boundary = self.foreground_num_classes
         background_matches = matched_labels >= boundary
@@ -185,6 +188,9 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
                 - background_evidence.mean()
             )
         else:
-            rank = outputs["pred_logits"].sum() * 0.0
+            # Auxiliary rows can legitimately saturate under AMP before a
+            # batch contains both FSC and background matches.  Build the
+            # graph-connected zero from a finite competition row only.
+            rank = outputs["pred_logits"][..., 0].float().sum() * 0.0
         losses["loss_fsc_rank"] = rank * self.fsc_rank_weight
         return losses
