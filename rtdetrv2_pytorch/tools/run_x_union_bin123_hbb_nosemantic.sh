@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR=/mnt/disk/tzb/SA-RT-DETR-XM-X-HBB-NoSemantic/rtdetrv2_pytorch
-DATA_ROOT=/mnt/disk/tzb/data/数据集_8_2_recovered_3_sep_aug_v1
-INIT_CKPT=/mnt/disk/tzb/checkpoint/赛题XLM-XM强化/best_no_semantic.pth
+PROJECT_DIR=${X_HBB_PROJECT_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}
+DATA_ROOT=${SA_COMPETITION_DATA_ROOT:-/mnt/disk/tzb/data/数据集_8_2_recovered_3_sep_aug_v1}
+INIT_CKPT=${SA_COMPETITION_EXPERT_INIT:-/mnt/disk/tzb/checkpoint/赛题XLM-XM强化/best_no_semantic.pth}
 CONFIG=configs/rtdetrv2/sa_competition25_expert_parallel/train_x_union_bin123_hbb_nosemantic.yml
 OUTPUT=${PROJECT_DIR}/output/competition25_expert_parallel/x_union_bin123_hbb_nosemantic_20260826
-CONDA_BIN=/home/ices/miniconda3/bin/conda
+CONDA_BIN=${CONDA_BIN:-/home/ices/miniconda3/bin/conda}
 GPU_ID=${GPU_ID:-0}
 
 cd "${PROJECT_DIR}"

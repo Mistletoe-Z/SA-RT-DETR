@@ -8,9 +8,18 @@ from pathlib import Path
 import torch
 
 
-REPO = Path("/mnt/disk/tzb/SA-RT-DETR-XM-X-HBB-NoSemantic/rtdetrv2_pytorch")
-DATA = Path("/mnt/disk/tzb/data/数据集_8_2_recovered_3_sep_aug_v1")
-CHECKPOINT = Path("/mnt/disk/tzb/checkpoint/赛题XLM-XM强化/best_no_semantic.pth")
+REPO = Path(os.environ.get(
+    "X_HBB_PROJECT_DIR",
+    "/mnt/disk/tzb/SA-RT-DETR-XM-X-HBB-NoSemantic/rtdetrv2_pytorch",
+))
+DATA = Path(os.environ.get(
+    "SA_COMPETITION_DATA_ROOT",
+    "/mnt/disk/tzb/data/数据集_8_2_recovered_3_sep_aug_v1",
+))
+CHECKPOINT = Path(os.environ.get(
+    "SA_COMPETITION_EXPERT_INIT",
+    "/mnt/disk/tzb/checkpoint/赛题XLM-XM强化/best_no_semantic.pth",
+))
 CONFIG = REPO / "configs/rtdetrv2/sa_competition25_expert_parallel/train_x_union_bin123_hbb_nosemantic.yml"
 sys.path.insert(0, str(REPO))
 os.chdir(REPO)
