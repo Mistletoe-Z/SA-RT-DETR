@@ -27,6 +27,11 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
         losses=("vfl", "boxes"),
         alpha=0.75,
         gamma=2.0,
+        foreground_num_classes=None,
+        auxiliary_loss_weight=0.5,
+        fsc_class_id=24,
+        fsc_rank_weight=0.2,
+        fsc_rank_margin=0.2,
         **kwargs,
     ):
         if weight_dict is None:
@@ -40,6 +45,14 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
             num_classes=int(num_classes),
             **kwargs,
         )
+        self.foreground_num_classes = int(
+            foreground_num_classes
+            if foreground_num_classes is not None else num_classes
+        )
+        self.auxiliary_loss_weight = float(auxiliary_loss_weight)
+        self.fsc_class_id = int(fsc_class_id)
+        self.fsc_rank_weight = float(fsc_rank_weight)
+        self.fsc_rank_margin = float(fsc_rank_margin)
 
     def loss_labels_vfl(self, outputs, targets, indices, num_boxes, values=None):
         index = self._get_src_permutation_idx(indices)
@@ -70,11 +83,35 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
         loss = F.binary_cross_entropy_with_logits(
             logits, score_targets, weight=weight, reduction="none"
         )
-        loss = loss.mean(1).sum() * logits.shape[1] / num_boxes
-        return {"loss_vfl": loss}
+        boundary = self.foreground_num_classes
+        background_matches = matched_labels >= boundary
+        if background_matches.any():
+            matched_batch, matched_query = index
+            loss[
+                matched_batch[background_matches],
+                matched_query[background_matches],
+                :boundary,
+            ] = 0.0
+        foreground_count = max(int((matched_labels < boundary).sum().item()), 1)
+        foreground_loss = loss[..., :boundary].sum() / foreground_count
+        auxiliary_count = max(int(background_matches.sum().item()), 1)
+        auxiliary_loss = (
+            loss[..., boundary:].sum() / auxiliary_count
+            * self.auxiliary_loss_weight
+        )
+        return {"loss_vfl": foreground_loss + auxiliary_loss}
 
     def loss_boxes(self, outputs, targets, indices, num_boxes, boxes_weight=None):
+        foreground_indices = []
+        for target, (source, destination) in zip(targets, indices):
+            keep = target["labels"][destination] < self.foreground_num_classes
+            foreground_indices.append((source[keep], destination[keep]))
+        indices = foreground_indices
         index = self._get_src_permutation_idx(indices)
+        foreground_count = sum(source.numel() for source, _ in indices)
+        if foreground_count == 0:
+            zero = outputs["pred_rboxes"].sum() * 0.0
+            return {"loss_bbox": zero, "loss_giou": zero}
         pred_rboxes = outputs["pred_rboxes"][index]
         pred_hboxes = outputs["pred_boxes"][index]
         target_rboxes = torch.cat([
@@ -108,6 +145,36 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
             ).diagonal()
             geometry = geometry + (1 - weak_giou).sum()
         return {
-            "loss_bbox": l1 / num_boxes,
-            "loss_giou": geometry / num_boxes,
+            "loss_bbox": l1 / foreground_count,
+            "loss_giou": geometry / foreground_count,
         }
+
+    def forward(self, outputs, targets, num_boxes_override=None, **kwargs):
+        losses = super().forward(outputs, targets, num_boxes_override, **kwargs)
+        if self.fsc_rank_weight <= 0:
+            return losses
+        matched = self.matcher(
+            {key: value for key, value in outputs.items() if "aux" not in key},
+            targets,
+        )["indices"]
+        fsc_evidence, background_evidence = [], []
+        boundary = self.foreground_num_classes
+        for batch_index, (source, destination) in enumerate(matched):
+            labels = targets[batch_index]["labels"][destination]
+            evidence = outputs["pred_logits"][
+                batch_index, source, boundary:
+            ].logsumexp(-1)
+            fsc_evidence.append(evidence[labels == self.fsc_class_id])
+            background_evidence.append(evidence[labels >= boundary])
+        fsc_evidence = torch.cat(fsc_evidence)
+        background_evidence = torch.cat(background_evidence)
+        if fsc_evidence.numel() and background_evidence.numel():
+            rank = F.softplus(
+                self.fsc_rank_margin
+                + fsc_evidence.max()
+                - background_evidence.min()
+            )
+        else:
+            rank = outputs["pred_logits"].sum() * 0.0
+        losses["loss_fsc_rank"] = rank * self.fsc_rank_weight
+        return losses

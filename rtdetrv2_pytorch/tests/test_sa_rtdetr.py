@@ -6,6 +6,7 @@ import torch.nn as nn
 from src.zoo.rtdetr.sa_rtdetr import SARoutedRTDETR
 from src.zoo.rtdetr.sa_router import SARouter
 from src.zoo.rtdetr.sa_rtdetr_criterion import SARoutedRTDETRCriterion
+from src.zoo.rtdetr.o2_rotated_decoder import ForegroundDetachedAuxLinear
 
 from src.solver.det_engine import (
     compute_branch_detection_metrics,
@@ -166,6 +167,18 @@ class DistillationFiniteQueryTest(unittest.TestCase):
         losses = criterion._x_set_distillation_loss(student, teacher)
         self.assertTrue(all(torch.isfinite(loss) for loss in losses.values()))
         self.assertEqual(sum(losses.values()).item(), 0.0)
+
+
+class FSCDetachedAuxiliaryTest(unittest.TestCase):
+    def test_auxiliary_rows_do_not_update_query_features(self):
+        source = nn.Linear(4, 6)
+        layer = ForegroundDetachedAuxLinear(source, foreground_num_classes=3)
+        features = torch.randn(2, 4, requires_grad=True)
+        output = layer(features)
+        output[:, 3:].sum().backward()
+        self.assertEqual(torch.count_nonzero(features.grad).item(), 0)
+        self.assertGreater(torch.count_nonzero(layer.weight.grad[3:]).item(), 0)
+        self.assertEqual(torch.count_nonzero(layer.weight.grad[:3]).item(), 0)
 
 
 class SoftCriterionTest(unittest.TestCase):

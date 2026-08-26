@@ -35,6 +35,9 @@ class RTDETRPostProcessor(nn.Module):
         remap_mscoco_category=False,
         foreground_num_classes=None,
         output_num_classes=None,
+        fsc_class_id=None,
+        auxiliary_start_class=None,
+        fsc_aux_veto_alpha=0.0,
     ) -> None:
         super().__init__()
         self.use_focal_loss = use_focal_loss
@@ -46,6 +49,11 @@ class RTDETRPostProcessor(nn.Module):
             int(foreground_num_classes)
             if foreground_num_classes is not None else self.num_classes
         )
+        self.fsc_class_id = None if fsc_class_id is None else int(fsc_class_id)
+        self.auxiliary_start_class = (
+            None if auxiliary_start_class is None else int(auxiliary_start_class)
+        )
+        self.fsc_aux_veto_alpha = float(fsc_aux_veto_alpha)
         if not 0 < self.foreground_num_classes <= self.num_classes:
             raise ValueError("foreground_num_classes must be in 1..num_classes")
         self.remap_mscoco_category = remap_mscoco_category 
@@ -67,6 +75,19 @@ class RTDETRPostProcessor(nn.Module):
             # but are removed before deployment top-K exactly as specified by
             # the competition protocol.
             scores = F.sigmoid(logits[..., :self.foreground_num_classes])
+            if (
+                self.fsc_aux_veto_alpha > 0
+                and self.fsc_class_id is not None
+                and self.auxiliary_start_class is not None
+                and logits.shape[-1] > self.auxiliary_start_class
+            ):
+                scores = scores.clone()
+                background_probability = logits[
+                    ..., self.auxiliary_start_class:
+                ].sigmoid().max(-1).values
+                scores[..., self.fsc_class_id] *= (
+                    1.0 - background_probability
+                ).pow(self.fsc_aux_veto_alpha)
             scores, index = torch.topk(scores.flatten(1), self.num_top_queries, dim=-1)
             # TODO for older tensorrt
             # labels = index % self.num_classes

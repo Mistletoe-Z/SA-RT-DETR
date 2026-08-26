@@ -2,6 +2,7 @@
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from ...core import register
 from .box_ops import box_cxcywh_to_xyxy, box_xyxy_to_cxcywh
@@ -10,6 +11,26 @@ from .rtdetrv2_decoder import MLP, RTDETRTransformerv2
 from .utils import inverse_sigmoid
 
 __all__ = ["O2RotatedRTDETRTransformerv2"]
+
+
+class ForegroundDetachedAuxLinear(nn.Linear):
+    """Keep auxiliary-class gradients out of shared O2 query features."""
+
+    def __init__(self, source, foreground_num_classes):
+        super().__init__(source.in_features, source.out_features, source.bias is not None)
+        self.foreground_num_classes = int(foreground_num_classes)
+        with torch.no_grad():
+            self.weight.copy_(source.weight)
+            if self.bias is not None:
+                self.bias.copy_(source.bias)
+
+    def forward(self, features):
+        boundary = self.foreground_num_classes
+        foreground = F.linear(features, self.weight[:boundary], self.bias[:boundary])
+        auxiliary = F.linear(
+            features.detach(), self.weight[boundary:], self.bias[boundary:]
+        )
+        return torch.cat((foreground, auxiliary), dim=-1)
 
 
 def get_o2_rotated_denoising_group(
@@ -109,7 +130,14 @@ class O2RotatedRTDETRTransformerv2(RTDETRTransformerv2):
 
     __share__ = ["eval_spatial_size"]
 
-    def __init__(self, o2_num_classes=31, **kwargs):
+    def __init__(
+        self,
+        o2_num_classes=31,
+        o2_foreground_num_classes=None,
+        fsc_class_id=24,
+        fsc_aux_veto_alpha=0.0,
+        **kwargs,
+    ):
         kwargs["num_classes"] = int(o2_num_classes)
         kwargs.setdefault("hidden_dim", 256)
         kwargs.setdefault("num_queries", 300)
@@ -120,6 +148,16 @@ class O2RotatedRTDETRTransformerv2(RTDETRTransformerv2):
         kwargs.setdefault("semantic_classifier_enabled", False)
         super().__init__(**kwargs)
         self.o2_num_classes = int(o2_num_classes)
+        self.o2_foreground_num_classes = int(
+            o2_foreground_num_classes
+            if o2_foreground_num_classes is not None else o2_num_classes
+        )
+        self.fsc_class_id = int(fsc_class_id)
+        self.fsc_aux_veto_alpha = float(fsc_aux_veto_alpha)
+        if not 0 < self.o2_foreground_num_classes <= self.o2_num_classes:
+            raise ValueError("o2_foreground_num_classes must be in 1..o2_num_classes")
+        if not 0 <= self.fsc_class_id < self.o2_foreground_num_classes:
+            raise ValueError("fsc_class_id must be a foreground class")
         hidden_dim = self.hidden_dim
         self.query_pos_head = MLP(5, hidden_dim * 2, hidden_dim, 2)
         self.enc_bbox_head = MLP(hidden_dim, hidden_dim, 5, 3)
@@ -127,6 +165,44 @@ class O2RotatedRTDETRTransformerv2(RTDETRTransformerv2):
             MLP(hidden_dim, hidden_dim, 5, 3) for _ in range(self.num_layers)
         ])
         self._reset_parameters()
+        if self.o2_foreground_num_classes < self.o2_num_classes:
+            self.enc_score_head = ForegroundDetachedAuxLinear(
+                self.enc_score_head, self.o2_foreground_num_classes
+            )
+            self.dec_score_head = nn.ModuleList([
+                ForegroundDetachedAuxLinear(head, self.o2_foreground_num_classes)
+                for head in self.dec_score_head
+            ])
+
+    def _select_topk(self, memory, outputs_logits, outputs_coords_unact, topk):
+        foreground = outputs_logits[..., :self.o2_foreground_num_classes]
+        if self.fsc_aux_veto_alpha > 0 and outputs_logits.shape[-1] > self.o2_foreground_num_classes:
+            non_fsc = torch.cat((
+                foreground[..., :self.fsc_class_id],
+                foreground[..., self.fsc_class_id + 1:],
+            ), dim=-1).max(-1).values
+            background_probability = outputs_logits[
+                ..., self.o2_foreground_num_classes:
+            ].sigmoid().max(-1).values
+            fsc_priority = (
+                foreground[..., self.fsc_class_id]
+                + self.fsc_aux_veto_alpha
+                * torch.log1p(-background_probability.clamp(max=1 - 1e-6))
+            )
+            priority = torch.maximum(non_fsc, fsc_priority)
+        else:
+            priority = foreground.max(-1).values
+        _, topk_ind = torch.topk(priority, topk, dim=-1)
+        topk_coords = outputs_coords_unact.gather(
+            1, topk_ind.unsqueeze(-1).repeat(1, 1, outputs_coords_unact.shape[-1])
+        )
+        topk_logits = outputs_logits.gather(
+            1, topk_ind.unsqueeze(-1).repeat(1, 1, outputs_logits.shape[-1])
+        )
+        topk_memory = memory.gather(
+            1, topk_ind.unsqueeze(-1).repeat(1, 1, memory.shape[-1])
+        )
+        return topk_memory, topk_logits, topk_coords
 
     def _generate_anchors(
         self,
