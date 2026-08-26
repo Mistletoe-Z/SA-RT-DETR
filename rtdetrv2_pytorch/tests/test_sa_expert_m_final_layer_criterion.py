@@ -71,6 +71,36 @@ class FinalLayerCriterionTest(unittest.TestCase):
         self.assertIsNotNone(final_logits.grad)
         self.assertIsNotNone(final_boxes.grad)
 
+    def test_empty_consistency_is_finite_with_large_fp16_logits(self):
+        logits = torch.full((1, 300, 25), 100.0, dtype=torch.float16,
+                            requires_grad=True)
+        boxes = torch.full((1, 300, 4), 0.5, dtype=torch.float16,
+                           requires_grad=True)
+        predictions = {
+            "pred_logits": logits,
+            "pred_boxes": boxes,
+            "aux_outputs": [{
+                "pred_logits": logits.detach(),
+                "pred_boxes": boxes.detach(),
+            }],
+        }
+        outputs = {"expert_outputs": {"m": {
+            "indices": torch.tensor([0]), "outputs": predictions,
+        }}}
+        targets = [{
+            "labels": torch.tensor([1]),
+            "boxes": torch.tensor([[0.5, 0.5, 0.4, 0.4]]),
+            "sa_valid_mask": torch.tensor([False, True, False]),
+        }]
+        losses = SAExpertMFinalLayerCriterion(
+            DetectionCriterion()
+        )(outputs, targets)
+        consistency = [
+            value for name, value in losses.items()
+            if "consistency" in name
+        ]
+        self.assertTrue(all(torch.isfinite(value) for value in consistency))
+
 
 if __name__ == "__main__":
     unittest.main()

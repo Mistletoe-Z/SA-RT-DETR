@@ -72,7 +72,9 @@ class SAExpertMFinalLayerCriterion(nn.Module):
             key: predictions[key] for key in ("pred_logits", "pred_boxes")
         }
         auxiliary = predictions.get("aux_outputs", [])
-        zero = final["pred_logits"].sum() * 0.0
+        # Summing every FP16 logit can overflow before multiplication by zero.
+        # A single connected scalar gives the same zero gradient safely.
+        zero = final["pred_logits"].reshape(-1)[0] * 0.0
         if not auxiliary:
             return zero, zero, zero
         first = auxiliary[0]
