@@ -19,6 +19,7 @@ from .sa_rtdetr import SARoutedRTDETR
 from .sa_rtdetr_criterion import SARoutedRTDETRCriterion
 from .sa_expert_adapt_rtdetr import SAExpertAdaptRTDETR
 from .sa_expert_adapt_criterion import SAExpertAdaptCriterion
+from .sa_expert_m_final_layer_criterion import SAExpertMFinalLayerCriterion
 from .sa_expert_m_refine_rtdetr import SAExpertMRefineRTDETR
 from .sa_expert_m_refine_criterion import SAExpertMRefineCriterion
 from .sa_expert_m_output_distill_rtdetr import SAExpertMOutputDistillRTDETR

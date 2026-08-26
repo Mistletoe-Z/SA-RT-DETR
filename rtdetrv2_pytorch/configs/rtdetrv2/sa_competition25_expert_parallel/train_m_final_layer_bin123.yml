@@ -1,0 +1,48 @@
+__include__: [
+  './base.yml',
+  '../../dataset/sa_competition25_expert_union_m.yml',
+]
+
+criterion: SAExpertMFinalLayerCriterion
+tuning: ${SA_M_FINAL_INIT}
+output_dir: ./output/competition25_expert_parallel/m_final_layer_bin123
+epoches: 40
+checkpoint_freq: 10
+selection_min_epochs: 10
+selection_patience: 12
+selection_competition_groups:
+  ship: [0, 1, 2, 3]
+  aircraft: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+
+train_dataloader:
+  sampler:
+    # Keep full bin123 training, with a modest floor for the scarce bin3 domain.
+    route_groups: [[0], [1], [2]]
+    route_ratios: [0.30, 0.50, 0.20]
+
+SAExpertAdaptRTDETR:
+  fixed_expert: m
+  m_decoder:
+    eval_idx: 5
+
+SAExpertMFinalLayerCriterion:
+  detection_criterion: RTDETRCriterionv2
+  first_aux_weight: 1.0
+  intermediate_aux_weight: 0.25
+  early_dn_weight: 0.25
+  consistency_class_weight: 0.20
+  consistency_box_weight: 0.10
+  consistency_giou_weight: 0.10
+  teacher_score_threshold: 0.50
+  teacher_iou_threshold: 0.50
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.m).*$', lr: 0.0001, name: m_all}
+  lr: 0.0001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+lr_scheduler: {type: CosineAnnealingLR, T_max: 40, eta_min: 0.00001}
+lr_warmup_scheduler: {type: LinearWarmup, warmup_duration: 300}
