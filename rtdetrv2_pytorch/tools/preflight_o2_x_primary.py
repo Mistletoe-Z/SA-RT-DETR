@@ -24,6 +24,7 @@ def state_dict(payload):
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config-root", required=True)
+    parser.add_argument("--config-name", default="train_full_o2x_1e4.yml")
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--baseline", required=True)
     parser.add_argument("--device", default="cuda")
@@ -53,7 +54,7 @@ def assert_exact_baseline(initial, baseline):
 
 def main():
     args = parse_args()
-    names = ("train_full_o2x_1e4.yml",)
+    names = (args.config_name,)
     configs = []
     for name in names:
         config = YAMLConfig(os.path.join(args.config_root, name))
