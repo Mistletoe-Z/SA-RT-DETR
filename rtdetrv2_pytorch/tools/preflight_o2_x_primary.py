@@ -142,7 +142,7 @@ def main():
         raise AssertionError("No trainable tensor received a non-zero gradient")
     if config.postprocessor.foreground_num_classes != 25:
         raise AssertionError("Deployment foreground filtering is not 25 classes")
-    if config.postprocessor.output_num_classes != 32:
+    if config.postprocessor.num_classes != 32:
         raise AssertionError("Postprocessor does not accept all 32 training classes")
     print("batch_size=", samples.shape[0], "loss=", float(total.detach().cpu()))
     print("nonzero_gradient_tensors=", finite_nonzero)
