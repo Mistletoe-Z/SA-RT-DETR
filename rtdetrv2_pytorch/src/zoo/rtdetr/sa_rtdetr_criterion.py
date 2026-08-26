@@ -74,8 +74,12 @@ class SARoutedRTDETRCriterion(nn.Module):
         for logits, boxes in zip(teacher["pred_logits"], teacher["pred_boxes"]):
             aircraft_scores = logits[:, 4:24].sigmoid()
             confidence, relative_label = aircraft_scores.max(-1)
+            finite = (
+                torch.isfinite(aircraft_scores).all(-1)
+                & torch.isfinite(boxes).all(-1)
+            )
             keep = torch.nonzero(
-                confidence >= self.x_distillation_score_threshold,
+                finite & (confidence >= self.x_distillation_score_threshold),
                 as_tuple=True,
             )[0]
             if keep.numel() > self.x_distillation_max_queries:
@@ -112,17 +116,29 @@ class SARoutedRTDETRCriterion(nn.Module):
             _, teacher_logits, teacher_boxes = teacher_kept[batch_index]
             source = source.to(student["pred_logits"].device)
             destination = destination.to(student["pred_logits"].device)
+            student_logits = student["pred_logits"][batch_index, source, 4:24]
+            student_boxes = student["pred_boxes"][batch_index, source]
+            target_logits = teacher_logits[destination, 4:24]
+            target_boxes = teacher_boxes[destination]
+            valid = (
+                torch.isfinite(student_logits).all(-1)
+                & torch.isfinite(student_boxes).all(-1)
+                & torch.isfinite(target_logits).all(-1)
+                & torch.isfinite(target_boxes).all(-1)
+            )
+            if not valid.any():
+                continue
             classification.append(F.binary_cross_entropy_with_logits(
-                student["pred_logits"][batch_index, source, 4:24],
-                teacher_logits[destination, 4:24].sigmoid(),
+                student_logits[valid].float(),
+                target_logits[valid].float().sigmoid(),
                 reduction="sum",
             ))
             localization.append(F.l1_loss(
-                student["pred_boxes"][batch_index, source],
-                teacher_boxes[destination],
+                student_boxes[valid].float(),
+                target_boxes[valid].float(),
                 reduction="sum",
             ))
-            count += source.numel()
+            count += int(valid.sum().item())
         if count == 0:
             zero = student["pred_logits"].sum() * 0.0
             return {"loss_distill_cls": zero, "loss_distill_box": zero}

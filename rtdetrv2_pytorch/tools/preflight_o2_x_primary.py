@@ -53,11 +53,7 @@ def assert_exact_baseline(initial, baseline):
 
 def main():
     args = parse_args()
-    names = (
-        "stage_0_head_warmup.yml",
-        "stage_1_full_o2x.yml",
-        "stage_2_finetune.yml",
-    )
+    names = ("train_full_o2x_1e4.yml",)
     configs = []
     for name in names:
         config = YAMLConfig(os.path.join(args.config_root, name))
@@ -129,8 +125,8 @@ def main():
         raise AssertionError("O2-X experiment executed a non-X expert")
     if not torch.equal(outputs["route_ids"], torch.zeros_like(outputs["route_ids"])):
         raise AssertionError("O2-X experiment did not force every sample to X")
-    if outputs["expert_outputs"]["x"]["outputs"]["pred_logits"].shape[-1] != 31:
-        raise AssertionError("O2-X does not emit 31 training classes")
+    if outputs["expert_outputs"]["x"]["outputs"]["pred_logits"].shape[-1] != 32:
+        raise AssertionError("O2-X does not emit 32 training classes")
     losses = criterion(outputs, targets)
     total = sum(value for value in losses.values())
     if not torch.isfinite(total):
@@ -146,6 +142,8 @@ def main():
         raise AssertionError("No trainable tensor received a non-zero gradient")
     if config.postprocessor.foreground_num_classes != 25:
         raise AssertionError("Deployment foreground filtering is not 25 classes")
+    if config.postprocessor.output_num_classes != 32:
+        raise AssertionError("Postprocessor does not accept all 32 training classes")
     print("batch_size=", samples.shape[0], "loss=", float(total.detach().cpu()))
     print("nonzero_gradient_tensors=", finite_nonzero)
     print("O2-X primary preflight passed")

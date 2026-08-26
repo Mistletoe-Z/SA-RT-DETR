@@ -1,3 +1,5 @@
+# Historical filename retained for compatibility; the current dataset has
+# 25 competition classes plus seven train-only background classes (32 total).
 task: detection
 remap_mscoco_category: False
 

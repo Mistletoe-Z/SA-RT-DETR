@@ -17,11 +17,11 @@ checkpoint_freq: 1
 sync_bn: False
 find_unused_parameters: False
 
-# Competition output remains IDs 0..24.  IDs 25..30 are train-only hard
+# Competition output remains IDs 0..24.  IDs 25..31 are train-only hard
 # negatives and are removed before deployment top-K.
 num_classes: 25
 RTDETRPostProcessor:
-  output_num_classes: 31
+  output_num_classes: 32
   foreground_num_classes: 25
   num_top_queries: 300
 
@@ -53,7 +53,7 @@ SARoutedRTDETR:
     expansion: 1.0
   x_decoder:
     type: O2RotatedRTDETRTransformerv2
-    o2_num_classes: 31
+    o2_num_classes: 32
     feat_channels: [256, 256, 256]
     hidden_dim: 256
     num_layers: 6
@@ -105,7 +105,7 @@ SARoutedRTDETR:
     semantic_center_logits: True
     semantic_share_projection: False
     semantic_projection_seed: 3407
-  routed_num_classes: 31
+  routed_num_classes: 32
   foreground_num_classes: 25
   # This isolated experiment treats the router and L/M experts as absent.
   # Every training and validation image is dispatched to X.
@@ -133,7 +133,7 @@ O2MixedHungarianMatcher:
 
 O2MixedRotatedCriterion:
   matcher: O2MixedHungarianMatcher
-  num_classes: 31
+  num_classes: 32
   weight_dict: {loss_vfl: 1.0, loss_bbox: 5.0, loss_giou: 2.0}
   losses: [vfl, boxes]
   alpha: 0.75

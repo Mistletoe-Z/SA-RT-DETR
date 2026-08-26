@@ -1,0 +1,24 @@
+__include__: ['./base.yml']
+
+# Train the complete O2-X back half in one stage.  The shared backbone,
+# router, L/M experts and frozen X teacher remain fixed by base.yml.
+tuning: ${O2_X_INIT_CHECKPOINT}
+output_dir: ./output/competition25_o2_x/full_o2x_1e4
+epoches: 80
+checkpoint_freq: 10
+
+SARoutedRTDETR:
+  trainable_parameter_patterns: ['^experts\.x\.']
+
+optimizer:
+  type: AdamW
+  params:
+    - {params: '^(?=.*experts\.x)(?!.*(?:norm|bn)).*$', lr: 0.0001, name: o2_all}
+    - {params: '^(?=.*experts\.x)(?=.*(?:norm|bn)).*$', lr: 0.0001, weight_decay: 0.0, name: o2_norm}
+  lr: 0.0001
+  betas: [0.9, 0.999]
+  weight_decay: 0.0001
+
+# Fixed 1e-4 for the complete run, with no staged warmup.
+lr_scheduler: {type: MultiStepLR, milestones: [1000], gamma: 1.0}
+lr_warmup_scheduler: ~

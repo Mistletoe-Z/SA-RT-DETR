@@ -138,6 +138,36 @@ class ZeroDetectionCriterion(nn.Module):
         return {"loss_bbox": outputs["pred_boxes"].sum() * 0.0}
 
 
+class EmptyDistillationMatcher:
+    def __call__(self, outputs, targets):
+        assert all(len(target["labels"]) == 0 for target in targets)
+        empty = torch.empty(0, dtype=torch.long)
+        return {"indices": [(empty, empty) for _ in targets]}
+
+
+class DistillationFiniteQueryTest(unittest.TestCase):
+    def test_nonfinite_teacher_box_is_filtered_before_matching(self):
+        detection = ZeroDetectionCriterion()
+        detection.matcher = EmptyDistillationMatcher()
+        criterion = SARoutedRTDETRCriterion(
+            detection,
+            x_detection_criterion=detection,
+            x_distillation_weight=0.5,
+        )
+        student = {
+            "pred_logits": torch.zeros(1, 2, 32, requires_grad=True),
+            "pred_boxes": torch.zeros(1, 2, 4, requires_grad=True),
+            "pred_rboxes": torch.zeros(1, 2, 5, requires_grad=True),
+        }
+        teacher = {
+            "pred_logits": torch.full((1, 2, 25), 10.0),
+            "pred_boxes": torch.full((1, 2, 4), float("nan")),
+        }
+        losses = criterion._x_set_distillation_loss(student, teacher)
+        self.assertTrue(all(torch.isfinite(loss) for loss in losses.values()))
+        self.assertEqual(sum(losses.values()).item(), 0.0)
+
+
 class SoftCriterionTest(unittest.TestCase):
     def test_soft_cross_entropy(self):
         criterion = SARoutedRTDETRCriterion(

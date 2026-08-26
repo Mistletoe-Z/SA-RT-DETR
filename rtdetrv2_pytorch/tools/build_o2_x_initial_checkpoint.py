@@ -16,7 +16,14 @@ sys.path.insert(
 from src.core import YAMLConfig
 
 
-CLASS_ROW_MAP = {0: (24,), 1: (25,), 2: (26,), 3: (27, 28, 29, 30)}
+CLASS_ROW_MAP = {
+    0: (24,),
+    1: (25,),
+    2: (26,),
+    # All five structural background labels derive from the O2
+    # manmade-structure source class, including the added CV label.
+    3: (27, 28, 29, 30, 31),
+}
 
 
 def parse_args():

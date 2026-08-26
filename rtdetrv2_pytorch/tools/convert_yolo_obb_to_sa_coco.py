@@ -84,6 +84,8 @@ def convert_split(root, output_dir, split, names):
             if len(values) != 9:
                 raise ValueError(f"{label_path}: expected class + 8 coordinates")
             category_id = int(values[0])
+            if category_id not in names:
+                raise ValueError(f"{label_path}: unknown category {category_id}")
             coordinates = [float(value) for value in values[1:]]
             points = list(zip(coordinates[0::2], coordinates[1::2]))
             rbox, bbox, area = polygon_to_rbox(points, width, height)
@@ -103,7 +105,7 @@ def convert_split(root, output_dir, split, names):
         "annotations": annotations,
         "categories": [
             {"id": category_id, "name": names[category_id]}
-            for category_id in range(31)
+            for category_id in range(len(names))
         ],
     }
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -124,7 +126,7 @@ def main():
         16: "A13_F-15", 17: "A14_KC-135", 18: "A15_F-22", 19: "A16_FA-18",
         20: "A17_TU-95", 21: "A18_KC-10", 22: "A19_SU-34", 23: "A20_SU-24",
         24: "FSC", 25: "Track", 26: "long_object", 27: "square_str",
-        28: "shadow", 29: "hole", 30: "xie_po",
+        28: "shadow", 29: "hole", 30: "xie_po", 31: "CV",
     }
     for split in ("train", "val"):
         convert_split(root, output_dir, split, names)
