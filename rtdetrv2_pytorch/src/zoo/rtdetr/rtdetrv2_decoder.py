@@ -4,9 +4,7 @@
 import math 
 import copy 
 import functools
-import json
 from collections import OrderedDict
-from pathlib import Path
 
 import torch 
 import torch.nn as nn 
@@ -252,7 +250,6 @@ class TransformerDecoder(nn.Module):
                 bbox_head,
                 score_head,
                 query_pos_head,
-                semantic_score_fn=None,
                 attn_mask=None,
                 memory_mask=None):
         dec_out_bboxes = []
@@ -269,22 +266,14 @@ class TransformerDecoder(nn.Module):
             inter_ref_bbox = F.sigmoid(bbox_head[i](output) + inverse_sigmoid(ref_points_detach))
 
             if self.training:
-                base_logits = score_head[i](output)
-                dec_out_logits.append(
-                    semantic_score_fn(i, output, base_logits)
-                    if semantic_score_fn is not None else base_logits
-                )
+                dec_out_logits.append(score_head[i](output))
                 if i == 0:
                     dec_out_bboxes.append(inter_ref_bbox)
                 else:
                     dec_out_bboxes.append(F.sigmoid(bbox_head[i](output) + inverse_sigmoid(ref_points)))
 
             elif i == self.eval_idx:
-                base_logits = score_head[i](output)
-                dec_out_logits.append(
-                    semantic_score_fn(i, output, base_logits)
-                    if semantic_score_fn is not None else base_logits
-                )
+                dec_out_logits.append(score_head[i](output))
                 dec_out_bboxes.append(inter_ref_bbox)
                 break
 
@@ -320,16 +309,7 @@ class RTDETRTransformerv2(nn.Module):
                  eps=1e-2, 
                  aux_loss=True, 
                  cross_attn_method='default', 
-                 query_select_method='default',
-                 semantic_classifier_enabled=False,
-                 semantic_prototype_path=None,
-                 semantic_class_names_path=None,
-                 semantic_gate_init=0.01,
-                 semantic_gate_max=0.50,
-                 semantic_temperature=0.07,
-                 semantic_center_logits=False,
-                 semantic_share_projection=False,
-                 semantic_projection_seed=3407):
+                 query_select_method='default'):
         super().__init__()
         assert len(feat_channels) <= num_levels
         assert len(feat_strides) == len(feat_channels)
@@ -347,89 +327,6 @@ class RTDETRTransformerv2(nn.Module):
         self.num_layers = num_layers
         self.eval_spatial_size = eval_spatial_size
         self.aux_loss = aux_loss
-        self.semantic_classifier_enabled = bool(semantic_classifier_enabled)
-        self.semantic_gate_max = float(semantic_gate_max)
-        self.semantic_temperature = float(semantic_temperature)
-        self.semantic_center_logits = bool(semantic_center_logits)
-        self.semantic_share_projection = bool(semantic_share_projection)
-        self.semantic_gate_override = None
-        self.semantic_diagnostics = {}
-        self.semantic_last_base_logits = {}
-        self.semantic_last_fused_logits = {}
-        self.semantic_last_bboxes = None
-        self.semantic_training_logits = {}
-        if self.semantic_classifier_enabled:
-            if not semantic_prototype_path:
-                raise ValueError(
-                    "semantic_prototype_path is required when semantic classifier is enabled"
-                )
-            if not 0.0 <= float(semantic_gate_init) < self.semantic_gate_max:
-                raise ValueError(
-                    "semantic_gate_init must be in [0, semantic_gate_max)"
-                )
-            if self.semantic_gate_max <= 0 or self.semantic_temperature <= 0:
-                raise ValueError(
-                    "semantic gate max and temperature must be positive"
-                )
-            prototypes = torch.load(
-                Path(semantic_prototype_path), map_location="cpu", weights_only=True
-            )
-            if isinstance(prototypes, dict):
-                prototypes = prototypes["prototypes"]
-            prototypes = torch.as_tensor(prototypes, dtype=torch.float32)
-            if prototypes.ndim != 2 or prototypes.shape[0] != num_classes:
-                raise ValueError(
-                    f"Expected semantic prototypes [{num_classes}, D], "
-                    f"got {tuple(prototypes.shape)}"
-                )
-            if not torch.isfinite(prototypes).all():
-                raise ValueError("Semantic prototypes contain NaN/Inf")
-            self.register_buffer(
-                "semantic_prototypes", F.normalize(prototypes, dim=-1),
-                persistent=True,
-            )
-            if semantic_class_names_path:
-                payload = json.loads(
-                    Path(semantic_class_names_path).read_text(encoding="utf-8")
-                )
-                classes = payload.get("classes", [])
-                ids = [item.get("id") for item in classes]
-                names = [item.get("dataset_name") for item in classes]
-                if (
-                    len(classes) != num_classes
-                    or ids != list(range(num_classes))
-                    or len(names) != num_classes
-                    or any(not isinstance(name, str) or not name for name in names)
-                    or len(set(names)) != num_classes
-                ):
-                    raise ValueError(
-                        "Semantic prompt classes must be a unique ordered "
-                        f"0..{num_classes - 1} list"
-                    )
-            text_dim = int(prototypes.shape[1])
-            projection_count = (
-                1 if self.semantic_share_projection else num_layers
-            )
-            # Keep the experiment seed stream identical to the no-semantic
-            # control. The local RNG creates the additional projection weights
-            # without consuming the global RNG used by data workers.
-            with torch.random.fork_rng(devices=[]):
-                torch.manual_seed(int(semantic_projection_seed))
-                self.dec_semantic_proj = nn.ModuleList([
-                    nn.Linear(hidden_dim, text_dim, bias=False)
-                    for _ in range(projection_count)
-                ])
-            if float(semantic_gate_init) == 0.0:
-                raw_gate = torch.full((num_layers,), -80.0)
-                self._semantic_strict_zero_init = True
-            else:
-                ratio = float(semantic_gate_init) / self.semantic_gate_max
-                raw_gate = torch.full(
-                    (num_layers,), math.log(ratio / (1.0 - ratio))
-                )
-                self._semantic_strict_zero_init = False
-            self.semantic_gate = nn.Parameter(raw_gate)
-
         assert query_select_method in ('default', 'one2many', 'agnostic'), ''
         assert cross_attn_method in ('default', 'discrete'), ''
         self.cross_attn_method = cross_attn_method
@@ -489,54 +386,6 @@ class RTDETRTransformerv2(nn.Module):
 
         self._reset_parameters()
 
-    def semantic_gate_values(self):
-        if not self.semantic_classifier_enabled:
-            return None
-        if self.semantic_gate_override is not None:
-            return torch.full_like(
-                self.semantic_gate, float(self.semantic_gate_override)
-            )
-        if self._semantic_strict_zero_init:
-            return torch.zeros_like(self.semantic_gate)
-        return self.semantic_gate_max * torch.sigmoid(self.semantic_gate)
-
-    def _semantic_score(self, layer_index, query, base_logits):
-        projection = self.dec_semantic_proj[
-            0 if self.semantic_share_projection else layer_index
-        ]
-        visual = F.normalize(projection(query), dim=-1)
-        semantic_cosine = torch.matmul(
-            visual, self.semantic_prototypes.transpose(0, 1)
-        )
-        if self.semantic_center_logits:
-            semantic_cosine = semantic_cosine - semantic_cosine.mean(
-                dim=-1, keepdim=True
-            )
-        semantic_logits = semantic_cosine / self.semantic_temperature
-        if self.training:
-            # Keep a differentiable, gate-independent path for explicit
-            # visual/text alignment supervision in the routed criterion.
-            self.semantic_training_logits[layer_index] = semantic_logits
-        gate = self.semantic_gate_values()[layer_index]
-        residual = gate * semantic_logits
-        fused = base_logits + residual
-        with torch.no_grad():
-            self.semantic_last_base_logits[layer_index] = base_logits.detach()
-            self.semantic_last_fused_logits[layer_index] = fused.detach()
-            self.semantic_diagnostics[layer_index] = {
-                "gate": float(gate.detach()),
-                "base_mean": float(base_logits.float().mean()),
-                "base_std": float(base_logits.float().std()),
-                "semantic_mean": float(semantic_logits.float().mean()),
-                "semantic_std": float(semantic_logits.float().std()),
-                "residual_base_norm_ratio": float(
-                    residual.float().norm()
-                    / base_logits.float().norm().clamp_min(1e-12)
-                ),
-                "finite": bool(torch.isfinite(fused).all()),
-            }
-        return fused
-        
     def _reset_parameters(self):
         bias = bias_init_with_prob(0.01)
         init.constant_(self.enc_score_head.bias, bias)
@@ -701,10 +550,6 @@ class RTDETRTransformerv2(nn.Module):
 
 
     def forward(self, feats, targets=None):
-        self.semantic_last_base_logits = {}
-        self.semantic_last_fused_logits = {}
-        self.semantic_last_bboxes = None
-        self.semantic_training_logits = {}
         # input projection and embedding
         memory, spatial_shapes = self._get_encoder_input(feats)
         
@@ -733,33 +578,13 @@ class RTDETRTransformerv2(nn.Module):
             self.dec_bbox_head,
             self.dec_score_head,
             self.query_pos_head,
-            semantic_score_fn=(
-                self._semantic_score
-                if self.semantic_classifier_enabled else None
-            ),
             attn_mask=attn_mask)
-        if self.semantic_classifier_enabled:
-            self.semantic_last_bboxes = out_bboxes.detach()
-
-        semantic_logits = None
-        if self.semantic_classifier_enabled and self.training:
-            semantic_logits = torch.stack([
-                self.semantic_training_logits[layer_index]
-                for layer_index in range(out_logits.shape[0])
-            ])
 
         if self.training and dn_meta is not None:
             dn_out_bboxes, out_bboxes = torch.split(out_bboxes, dn_meta['dn_num_split'], dim=2)
             dn_out_logits, out_logits = torch.split(out_logits, dn_meta['dn_num_split'], dim=2)
-            if semantic_logits is not None:
-                _, semantic_logits = torch.split(
-                    semantic_logits, dn_meta['dn_num_split'], dim=2
-                )
 
         out = {'pred_logits': out_logits[-1], 'pred_boxes': out_bboxes[-1]}
-        if semantic_logits is not None:
-            out['semantic_logits'] = semantic_logits[-1]
-            out['semantic_aux_logits'] = list(semantic_logits[:-1])
 
         if self.training and self.aux_loss:
             out['aux_outputs'] = self._set_aux_loss(out_logits[:-1], out_bboxes[:-1])

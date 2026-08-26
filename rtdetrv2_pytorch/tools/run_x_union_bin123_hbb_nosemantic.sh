@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PROJECT_DIR=/mnt/disk/tzb/SA-RT-DETR-XM-X-HBB-NoSemantic/rtdetrv2_pytorch
+DATA_ROOT=/mnt/disk/tzb/data/数据集_8_2_recovered_3_sep_aug_v1
+INIT_CKPT=/mnt/disk/tzb/checkpoint/赛题XLM-XM强化/best_no_semantic.pth
+CONFIG=configs/rtdetrv2/sa_competition25_expert_parallel/train_x_union_bin123_hbb_nosemantic.yml
+OUTPUT=${PROJECT_DIR}/output/competition25_expert_parallel/x_union_bin123_hbb_nosemantic_20260826
+CONDA_BIN=/home/ices/miniconda3/bin/conda
+GPU_ID=${GPU_ID:-0}
+
+cd "${PROJECT_DIR}"
+for required in "${DATA_ROOT}" "${INIT_CKPT}" "${CONFIG}" "${CONDA_BIN}"; do
+  [[ -e "${required}" ]] || { echo "Missing required path: ${required}" >&2; exit 1; }
+done
+[[ ! -e "${OUTPUT}" ]] || { echo "Refuse existing output: ${OUTPUT}" >&2; exit 1; }
+mkdir -p "${OUTPUT}"
+
+export SA_COMPETITION_DATA_ROOT="${DATA_ROOT}"
+export SA_COMPETITION_EXPERT_INIT="${INIT_CKPT}"
+export TORCH_MULTIPROCESSING_SHARING_STRATEGY=file_system
+ulimit -n 65535
+
+nohup env CUDA_VISIBLE_DEVICES="${GPU_ID}" "${CONDA_BIN}" run --no-capture-output -n mmfs \
+  python -u tools/train.py -c "${CONFIG}" --use-amp \
+  > "${OUTPUT}/console.log" 2>&1 &
+PID=$!
+echo "${PID}" > "${OUTPUT}/launcher.pid"
+printf 'X_PID=%s\nGPU_ID=%s\n' "${PID}" "${GPU_ID}"

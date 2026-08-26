@@ -120,6 +120,39 @@ class Competition25ExpertSolver(BaseSolver):
             "det_absent_class_fp": int(stats["det_absent_class_fp"]),
         }
 
+    @staticmethod
+    def _aircraft_compact(stats, epoch):
+        return {
+            "epoch": int(epoch),
+            "f1": float(stats["det_active_aircraft_f1"]),
+            "recall": float(stats["det_active_aircraft_recall"]),
+        }
+
+    @staticmethod
+    def _better_aircraft(candidate, best, min_delta):
+        current = float(candidate["det_active_aircraft_f1"])
+        if current > float(best["f1"]) + min_delta:
+            return True
+        if abs(current - float(best["f1"])) <= min_delta:
+            return float(candidate["det_active_aircraft_recall"]) > (
+                float(best["recall"]) + min_delta
+            )
+        return False
+
+    @staticmethod
+    def _write_selection_state(path, baseline_absent_fp, best, best_aircraft):
+        payload = {
+            "baseline_absent_fp": int(baseline_absent_fp),
+            "best": best,
+            "best_aircraft": best_aircraft,
+        }
+        temporary = path.with_suffix(path.suffix + ".tmp")
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+
     def _summary(self, path, epoch, train_stats, stats, eligible, saved_best):
         lines = [
             f"Epoch: {epoch}",
@@ -185,14 +218,48 @@ class Competition25ExpertSolver(BaseSolver):
         min_epochs = int(args.yaml_cfg.get("selection_min_epochs", args.epoches))
         patience = int(args.yaml_cfg.get("selection_patience", args.epoches))
         print(f"number of trainable parameters: {n_parameters}")
-        print("Evaluating epoch -1 initialization baseline")
+        selection_state_path = (
+            self.output_dir / "selection_state.json"
+            if self.output_dir else None
+        )
+        resumed_selection = bool(
+            self.last_epoch >= 0
+            and selection_state_path is not None
+            and selection_state_path.is_file()
+        )
+        print("Evaluating current checkpoint before adaptation/resume")
         module = self.ema.module if self.ema else self.model
         baseline_stats, _ = self._evaluate(module)
-        baseline_absent_fp = int(baseline_stats["det_absent_class_fp"])
-        best_stat = self._compact(baseline_stats, -1)
-        if self.output_dir:
+        if resumed_selection:
+            saved_state = json.loads(
+                selection_state_path.read_text(encoding="utf-8")
+            )
+            baseline_absent_fp = int(saved_state["baseline_absent_fp"])
+            best_stat = saved_state["best"]
+            best_aircraft_stat = saved_state["best_aircraft"]
+            last_improved_epoch = int(best_stat["epoch"])
+            print(
+                "Resuming with preserved global selections: "
+                f"overall_epoch={best_stat['epoch']}, "
+                f"aircraft_epoch={best_aircraft_stat['epoch']}"
+            )
+        else:
+            baseline_absent_fp = int(baseline_stats["det_absent_class_fp"])
+            best_stat = self._compact(baseline_stats, -1)
+            best_aircraft_stat = self._aircraft_compact(baseline_stats, -1)
+            last_improved_epoch = -1
+        if self.output_dir and not resumed_selection:
             dist_utils.save_on_master(
                 self.state_dict(), self.output_dir / "best.pth"
+            )
+            dist_utils.save_on_master(
+                self.state_dict(), self.output_dir / "best_aircraft.pth"
+            )
+            self._write_selection_state(
+                selection_state_path,
+                baseline_absent_fp,
+                best_stat,
+                best_aircraft_stat,
             )
             self._summary(
                 self.output_dir / "train.log", -1, {}, baseline_stats,
@@ -200,7 +267,6 @@ class Competition25ExpertSolver(BaseSolver):
             )
         print(f"baseline_stat: {best_stat}")
 
-        last_improved_epoch = -1
         start_time = time.time()
         for epoch in range(self.last_epoch + 1, args.epoches):
             self.train_dataloader.set_epoch(epoch)
@@ -231,6 +297,9 @@ class Competition25ExpertSolver(BaseSolver):
                 baseline_absent_fp + max_absent_increase
             )
             saved_best = eligible and self._better(stats, best_stat, min_delta)
+            saved_aircraft = eligible and self._better_aircraft(
+                stats, best_aircraft_stat, min_delta
+            )
             if saved_best:
                 best_stat = self._compact(stats, epoch)
                 last_improved_epoch = epoch
@@ -238,8 +307,22 @@ class Competition25ExpertSolver(BaseSolver):
                     dist_utils.save_on_master(
                         self.state_dict(), self.output_dir / "best.pth"
                     )
+            if saved_aircraft:
+                best_aircraft_stat = self._aircraft_compact(stats, epoch)
+                if self.output_dir:
+                    dist_utils.save_on_master(
+                        self.state_dict(), self.output_dir / "best_aircraft.pth"
+                    )
+            if self.output_dir and (saved_best or saved_aircraft):
+                self._write_selection_state(
+                    selection_state_path,
+                    baseline_absent_fp,
+                    best_stat,
+                    best_aircraft_stat,
+                )
             stats["selection_eligible"] = eligible
             stats["selection_saved_best"] = saved_best
+            stats["selection_saved_best_aircraft"] = saved_aircraft
             stats["selection_metric"] = "det_active_overall_f1"
             print(f"best_stat: {best_stat}")
             log_stats = {
