@@ -18,7 +18,7 @@ SARoutedRTDETR:
 
 O2MixedRotatedCriterion:
   foreground_num_classes: 25
-  auxiliary_loss_weight: 0.5
+  auxiliary_loss_weight: 0.25
   fsc_class_id: 24
   fsc_rank_weight: 0.2
   fsc_rank_margin: 0.2

@@ -164,18 +164,25 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
         boundary = self.foreground_num_classes
         for batch_index, (source, destination) in enumerate(matched):
             labels = targets[batch_index]["labels"][destination]
-            evidence = outputs["pred_logits"][
-                batch_index, source, boundary:
-            ].logsumexp(-1)
+            evidence = torch.logsumexp(
+                outputs["pred_logits"][
+                    batch_index, source, boundary:
+                ].float().clamp(-20.0, 20.0),
+                dim=-1,
+            )
             fsc_evidence.append(evidence[labels == self.fsc_class_id])
             background_evidence.append(evidence[labels >= boundary])
         fsc_evidence = torch.cat(fsc_evidence)
         background_evidence = torch.cat(background_evidence)
+        fsc_evidence = fsc_evidence[torch.isfinite(fsc_evidence)]
+        background_evidence = background_evidence[
+            torch.isfinite(background_evidence)
+        ]
         if fsc_evidence.numel() and background_evidence.numel():
             rank = F.softplus(
                 self.fsc_rank_margin
                 + fsc_evidence.max()
-                - background_evidence.min()
+                - background_evidence.mean()
             )
         else:
             rank = outputs["pred_logits"].sum() * 0.0
