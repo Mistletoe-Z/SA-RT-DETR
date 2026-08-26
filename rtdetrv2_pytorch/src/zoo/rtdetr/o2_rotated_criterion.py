@@ -87,9 +87,10 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
         background_matches = matched_labels >= boundary
         if background_matches.any():
             matched_batch, matched_query = index
+            index_mask = background_matches.to(matched_batch.device)
             loss[
-                matched_batch[background_matches],
-                matched_query[background_matches],
+                matched_batch[index_mask],
+                matched_query[index_mask],
                 :boundary,
             ] = 0.0
         foreground_count = max(int((matched_labels < boundary).sum().item()), 1)
@@ -104,7 +105,9 @@ class O2MixedRotatedCriterion(RTDETRCriterionv2):
     def loss_boxes(self, outputs, targets, indices, num_boxes, boxes_weight=None):
         foreground_indices = []
         for target, (source, destination) in zip(targets, indices):
-            keep = target["labels"][destination] < self.foreground_num_classes
+            keep = (
+                target["labels"][destination] < self.foreground_num_classes
+            ).to(source.device)
             foreground_indices.append((source[keep], destination[keep]))
         indices = foreground_indices
         index = self._get_src_permutation_idx(indices)
