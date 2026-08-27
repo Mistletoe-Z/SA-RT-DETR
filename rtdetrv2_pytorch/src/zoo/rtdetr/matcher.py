@@ -28,7 +28,10 @@ class HungarianMatcher(nn.Module):
 
     __share__ = ['use_focal_loss', ]
 
-    def __init__(self, weight_dict, use_focal_loss=False, alpha=0.25, gamma=2.0):
+    def __init__(
+        self, weight_dict, use_focal_loss=False, alpha=0.25, gamma=2.0,
+        confusion_pairs=None, confusion_cost_weight=0.0,
+    ):
         """Creates the matcher
 
         Params:
@@ -44,6 +47,16 @@ class HungarianMatcher(nn.Module):
         self.use_focal_loss = use_focal_loss
         self.alpha = alpha
         self.gamma = gamma
+        self.confusion_pairs = tuple(
+            tuple(int(class_id) for class_id in pair)
+            for pair in (confusion_pairs or ())
+        )
+        if any(len(pair) != 2 or pair[0] == pair[1]
+               for pair in self.confusion_pairs):
+            raise ValueError("Each confusion pair must contain two distinct classes")
+        self.confusion_cost_weight = float(confusion_cost_weight)
+        if self.confusion_cost_weight < 0:
+            raise ValueError("confusion_cost_weight must be non-negative")
 
         assert self.cost_class != 0 or self.cost_bbox != 0 or self.cost_giou != 0, "all costs cant be 0"
 
@@ -86,12 +99,26 @@ class HungarianMatcher(nn.Module):
         # but approximate it in 1 - proba[target class].
         # The 1 is a constant that doesn't change the matching, it can be ommitted.
         if self.use_focal_loss:
-            out_prob = out_prob[:, tgt_ids]
-            neg_cost_class = (1 - self.alpha) * (out_prob ** self.gamma) * (-(1 - out_prob + 1e-8).log())
-            pos_cost_class = self.alpha * ((1 - out_prob) ** self.gamma) * (-(out_prob + 1e-8).log())
+            target_prob = out_prob[:, tgt_ids]
+            neg_cost_class = (1 - self.alpha) * (target_prob ** self.gamma) * (-(1 - target_prob + 1e-8).log())
+            pos_cost_class = self.alpha * ((1 - target_prob) ** self.gamma) * (-(target_prob + 1e-8).log())
             cost_class = pos_cost_class - neg_cost_class        
         else:
             cost_class = -out_prob[:, tgt_ids]
+
+        if self.confusion_cost_weight > 0 and self.confusion_pairs:
+            confusion_cost = torch.zeros_like(cost_class)
+            for first, second in self.confusion_pairs:
+                first_targets = tgt_ids == first
+                second_targets = tgt_ids == second
+                if first_targets.any():
+                    confusion_cost[:, first_targets] = out_prob[:, second, None]
+                if second_targets.any():
+                    confusion_cost[:, second_targets] = out_prob[:, first, None]
+            cost_class = (
+                cost_class
+                + self.confusion_cost_weight * confusion_cost
+            )
 
         # Compute the L1 cost between boxes
         cost_bbox = torch.cdist(out_bbox, tgt_bbox, p=1)
@@ -108,4 +135,3 @@ class HungarianMatcher(nn.Module):
         indices = [(torch.as_tensor(i, dtype=torch.int64), torch.as_tensor(j, dtype=torch.int64)) for i, j in indices]
 
         return {'indices': indices}
-        

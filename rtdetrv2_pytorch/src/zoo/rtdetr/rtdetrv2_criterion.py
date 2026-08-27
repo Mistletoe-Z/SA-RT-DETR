@@ -32,7 +32,9 @@ class RTDETRCriterionv2(nn.Module):
         gamma=2.0, 
         num_classes=80, 
         boxes_weight_format=None,
-        share_matched_indices=False):
+        share_matched_indices=False,
+        pairwise_confusion_pairs=None,
+        pairwise_confusion_margin=1.0):
         """Create the criterion.
         Parameters:
             matcher: module able to compute a matching between targets and proposals
@@ -51,6 +53,18 @@ class RTDETRCriterionv2(nn.Module):
         self.share_matched_indices = share_matched_indices
         self.alpha = alpha
         self.gamma = gamma
+        self.pairwise_confusion_pairs = tuple(
+            tuple(int(class_id) for class_id in pair)
+            for pair in (pairwise_confusion_pairs or ())
+        )
+        if any(len(pair) != 2 or pair[0] == pair[1]
+               for pair in self.pairwise_confusion_pairs):
+            raise ValueError(
+                "Each pairwise_confusion_pairs entry must contain two distinct classes"
+            )
+        self.pairwise_confusion_margin = float(pairwise_confusion_margin)
+        if self.pairwise_confusion_margin < 0:
+            raise ValueError("pairwise_confusion_margin must be non-negative")
 
     def loss_labels_focal(self, outputs, targets, indices, num_boxes):
         assert 'pred_logits' in outputs
@@ -115,6 +129,32 @@ class RTDETRCriterionv2(nn.Module):
         losses['loss_giou'] = loss_giou.sum() / num_boxes
         return losses
 
+    def loss_pairwise_confusion(
+        self, outputs, targets, indices, num_boxes, **kwargs
+    ):
+        """Separate each matched class logit from its configured confuser."""
+        logits = outputs['pred_logits'][self._get_src_permutation_idx(indices)]
+        labels = torch.cat([
+            target['labels'][target_indices]
+            for target, (_, target_indices) in zip(targets, indices)
+        ])
+        confusers = torch.full_like(labels, -1)
+        for first, second in self.pairwise_confusion_pairs:
+            confusers[labels == first] = second
+            confusers[labels == second] = first
+        selected = confusers >= 0
+        if not selected.any():
+            return {'loss_pairwise_confusion': logits.sum() * 0.0}
+        logits = logits[selected]
+        labels = labels[selected]
+        confusers = confusers[selected]
+        rows = torch.arange(len(logits), device=logits.device)
+        separation = logits[rows, labels] - logits[rows, confusers]
+        loss = F.softplus(
+            self.pairwise_confusion_margin - separation
+        ).mean()
+        return {'loss_pairwise_confusion': loss}
+
     def _get_src_permutation_idx(self, indices):
         # permute predictions following indices
         batch_idx = torch.cat([torch.full_like(src, i) for i, (src, _) in enumerate(indices)])
@@ -132,6 +172,7 @@ class RTDETRCriterionv2(nn.Module):
             'boxes': self.loss_boxes,
             'focal': self.loss_labels_focal,
             'vfl': self.loss_labels_vfl,
+            'pairwise_confusion': self.loss_pairwise_confusion,
         }
         assert loss in loss_map, f'do you really want to compute {loss} loss?'
         return loss_map[loss](outputs, targets, indices, num_boxes, **kwargs)
