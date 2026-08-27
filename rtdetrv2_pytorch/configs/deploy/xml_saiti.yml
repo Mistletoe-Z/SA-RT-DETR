@@ -1,0 +1,95 @@
+__include__: [
+  '../runtime.yml',
+  '../rtdetrv2/include/rtdetrv2_r50vd.yml',
+  '../competition/sa_competition25.yml',
+]
+
+task: competition25_expert_adaptation
+model: SAExpertAdaptRTDETR
+postprocessor: RTDETRPostProcessor
+num_classes: 25
+remap_mscoco_category: False
+eval_spatial_size: [640, 640]
+use_focal_loss: True
+use_ema: False
+
+selection_score_threshold: 0.60
+selection_iou_threshold: 0.50
+selection_competition_groups:
+  ship: [0, 1, 2, 3]
+  aircraft: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+
+SAExpertAdaptRTDETR:
+  backbone: PResNet
+  sa_router:
+    type: SARouter
+    in_channels: 2048
+    num_routes: 3
+    gamma: 1.0
+  x_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 384
+    dim_feedforward: 2048
+    expansion: 1.0
+  x_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [384, 384, 384]
+    hidden_dim: 384
+    num_layers: 6
+    eval_idx: 5
+  l_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 256
+    expansion: 1.0
+  l_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [256, 256, 256]
+    hidden_dim: 256
+    num_layers: 6
+    eval_idx: 5
+  m_encoder:
+    type: HybridEncoder
+    in_channels: [512, 1024, 2048]
+    hidden_dim: 256
+    expansion: 0.5
+  m_decoder:
+    type: RTDETRTransformerv2
+    feat_channels: [256, 256, 256]
+    hidden_dim: 256
+    num_layers: 6
+    eval_idx: 5
+  fixed_expert: x
+
+PResNet:
+  depth: 50
+  variant: d
+  freeze_at: 0
+  return_idx: [1, 2, 3]
+  num_stages: 4
+  freeze_norm: True
+  pretrained: False
+
+RTDETRPostProcessor:
+  num_top_queries: 300
+
+val_dataloader:
+  type: DataLoader
+  dataset:
+    type: CocoDetection
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/val/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin_1_2_3/annotations/instances_val.json
+    return_masks: False
+    transforms:
+      type: Compose
+      ops:
+        - {type: Resize, size: [640, 640]}
+        - {type: ConvertPILImage, dtype: float32, scale: true}
+  shuffle: False
+  total_batch_size: 16
+  num_workers: 0
+  drop_last: False
+  collate_fn:
+    type: BatchImageCollateFunction
+    scales: ~

@@ -1,5 +1,5 @@
 # Single authoritative target taxonomy for the competition adaptation.
-# Dataset labels, model logits, evaluator groups, semantic assets, and the
+# Dataset labels, model logits, and evaluator groups
 # checkpoint converter must all use this exact 0..24 order.
 num_classes: 25
 detection_class_names:

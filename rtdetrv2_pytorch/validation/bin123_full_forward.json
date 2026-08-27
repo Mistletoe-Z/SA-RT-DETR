@@ -1,0 +1,1063 @@
+{
+  "config": "/mnt/disk/tzb/最终部署/rtdetrv2_pytorch/configs/deploy/xml_saiti.yml",
+  "checkpoint": "/mnt/disk/tzb/最终部署/rtdetrv2_pytorch/weights/XML_saiti.pth",
+  "checkpoint_sha256": "67c489690a4bb86f4989100d6613bb75517c0bad450302f08c2282fd2a7f71c5",
+  "checkpoint_top_level_keys": [
+    "model"
+  ],
+  "strict_load": true,
+  "score_threshold": 0.6,
+  "iou_threshold": 0.5,
+  "routes": {
+    "x": {
+      "active": {
+        "det_active_ship_class_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "det_active_ship_precision": 0.899601833976834,
+        "det_active_ship_recall": 0.8271909216763855,
+        "det_active_ship_fdr": 0.10039816602316604,
+        "det_active_ship_f1": 0.8606481585511089,
+        "det_active_aircraft_class_ids": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "det_active_aircraft_precision": 0.9595240694331506,
+        "det_active_aircraft_recall": 0.9738022547054946,
+        "det_active_aircraft_fdr": 0.04047593056684962,
+        "det_active_aircraft_f1": 0.9656556420084824,
+        "det_active_overall_precision": 0.9295629517049924,
+        "det_active_overall_recall": 0.9004965881909401,
+        "det_active_overall_fdr": 0.07043704829500783,
+        "det_active_overall_f1": 0.9131519002797956,
+        "det_absent_class_ids": [],
+        "det_absent_class_fp": 0,
+        "det_active_group_names": [
+          "ship",
+          "aircraft"
+        ]
+      },
+      "clipped_active": {
+        "det_active_ship_class_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "det_active_ship_precision": 0.899601833976834,
+        "det_active_ship_recall": 0.8271909216763855,
+        "det_active_ship_fdr": 0.10039816602316604,
+        "det_active_ship_f1": 0.8606481585511089,
+        "det_active_aircraft_class_ids": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "det_active_aircraft_precision": 0.9595240694331506,
+        "det_active_aircraft_recall": 0.9738022547054946,
+        "det_active_aircraft_fdr": 0.04047593056684962,
+        "det_active_aircraft_f1": 0.9656556420084824,
+        "det_active_overall_precision": 0.9295629517049924,
+        "det_active_overall_recall": 0.9004965881909401,
+        "det_active_overall_fdr": 0.07043704829500783,
+        "det_active_overall_f1": 0.9131519002797956,
+        "det_absent_class_ids": [],
+        "det_absent_class_fp": 0,
+        "det_active_group_names": [
+          "ship",
+          "aircraft"
+        ]
+      },
+      "clipped_delta": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "fdr": 0.0,
+        "f1": 0.0
+      },
+      "per_class": {
+        "HM": {
+          "tp": 6,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fdr": 0.0,
+          "f1": 1.0
+        },
+        "LQS": {
+          "tp": 9,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.8181818181818182,
+          "fdr": 0.0,
+          "f1": 0.9
+        },
+        "QHS": {
+          "tp": 87,
+          "fp": 25,
+          "fn": 34,
+          "precision": 0.7767857142857143,
+          "recall": 0.71900826446281,
+          "fdr": 0.22321428571428573,
+          "f1": 0.7467811158798283
+        },
+        "MS": {
+          "tp": 304,
+          "fp": 66,
+          "fn": 90,
+          "precision": 0.8216216216216217,
+          "recall": 0.7715736040609137,
+          "fdr": 0.1783783783783784,
+          "f1": 0.7958115183246073
+        },
+        "A1_SU-35": {
+          "tp": 262,
+          "fp": 26,
+          "fn": 17,
+          "precision": 0.9097222222222222,
+          "recall": 0.9390681003584229,
+          "fdr": 0.09027777777777778,
+          "f1": 0.9241622574955909
+        },
+        "A2_C-130": {
+          "tp": 396,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.9974811083123426,
+          "recall": 1.0,
+          "fdr": 0.0025188916876574307,
+          "f1": 0.9987389659520807
+        },
+        "A3_C-17": {
+          "tp": 242,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fdr": 0.0,
+          "f1": 1.0
+        },
+        "A4_C-5": {
+          "tp": 97,
+          "fp": 3,
+          "fn": 0,
+          "precision": 0.97,
+          "recall": 1.0,
+          "fdr": 0.03,
+          "f1": 0.9847715736040609
+        },
+        "A5_F-16": {
+          "tp": 190,
+          "fp": 5,
+          "fn": 28,
+          "precision": 0.9743589743589743,
+          "recall": 0.8715596330275229,
+          "fdr": 0.02564102564102564,
+          "f1": 0.9200968523002422
+        },
+        "A6_TU-160": {
+          "tp": 70,
+          "fp": 4,
+          "fn": 0,
+          "precision": 0.9459459459459459,
+          "recall": 1.0,
+          "fdr": 0.05405405405405406,
+          "f1": 0.9722222222222222
+        },
+        "A7_E-3": {
+          "tp": 105,
+          "fp": 2,
+          "fn": 1,
+          "precision": 0.9813084112149533,
+          "recall": 0.9905660377358491,
+          "fdr": 0.018691588785046728,
+          "f1": 0.9859154929577464
+        },
+        "A8_B-52": {
+          "tp": 194,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9897959183673469,
+          "fdr": 0.0,
+          "f1": 0.9948717948717948
+        },
+        "A9_P-3C": {
+          "tp": 223,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fdr": 0.0,
+          "f1": 1.0
+        },
+        "A10_B-1B": {
+          "tp": 187,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9946808510638298,
+          "fdr": 0.0,
+          "f1": 0.9973333333333333
+        },
+        "A11_E-8": {
+          "tp": 54,
+          "fp": 14,
+          "fn": 1,
+          "precision": 0.7941176470588235,
+          "recall": 0.9818181818181818,
+          "fdr": 0.20588235294117646,
+          "f1": 0.8780487804878049
+        },
+        "A12_TU-22": {
+          "tp": 151,
+          "fp": 3,
+          "fn": 1,
+          "precision": 0.9805194805194806,
+          "recall": 0.993421052631579,
+          "fdr": 0.01948051948051948,
+          "f1": 0.9869281045751634
+        },
+        "A13_F-15": {
+          "tp": 312,
+          "fp": 6,
+          "fn": 17,
+          "precision": 0.9811320754716981,
+          "recall": 0.9483282674772037,
+          "fdr": 0.018867924528301886,
+          "f1": 0.964451313755796
+        },
+        "A14_KC-135": {
+          "tp": 316,
+          "fp": 4,
+          "fn": 13,
+          "precision": 0.9875,
+          "recall": 0.9604863221884499,
+          "fdr": 0.0125,
+          "f1": 0.9738058551617873
+        },
+        "A15_F-22": {
+          "tp": 131,
+          "fp": 29,
+          "fn": 6,
+          "precision": 0.81875,
+          "recall": 0.9562043795620438,
+          "fdr": 0.18125,
+          "f1": 0.8821548821548822
+        },
+        "A16_FA-18": {
+          "tp": 479,
+          "fp": 4,
+          "fn": 1,
+          "precision": 0.9917184265010351,
+          "recall": 0.9979166666666667,
+          "fdr": 0.008281573498964804,
+          "f1": 0.9948078920041536
+        },
+        "A17_TU-95": {
+          "tp": 289,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.993127147766323,
+          "fdr": 0.0,
+          "f1": 0.996551724137931
+        },
+        "A18_KC-10": {
+          "tp": 42,
+          "fp": 2,
+          "fn": 1,
+          "precision": 0.9545454545454546,
+          "recall": 0.9767441860465116,
+          "fdr": 0.045454545454545456,
+          "f1": 0.9655172413793104
+        },
+        "A19_SU-34": {
+          "tp": 201,
+          "fp": 15,
+          "fn": 20,
+          "precision": 0.9305555555555556,
+          "recall": 0.9095022624434389,
+          "fdr": 0.06944444444444445,
+          "f1": 0.9199084668192219
+        },
+        "A20_SU-24": {
+          "tp": 179,
+          "fp": 5,
+          "fn": 5,
+          "precision": 0.9728260869565217,
+          "recall": 0.9728260869565217,
+          "fdr": 0.02717391304347826,
+          "f1": 0.9728260869565217
+        },
+        "FSC": {
+          "tp": 28,
+          "fp": 12,
+          "fn": 73,
+          "precision": 0.7,
+          "recall": 0.27722772277227725,
+          "fdr": 0.3,
+          "f1": 0.3971631205673759
+        }
+      },
+      "coordinate_audit": {
+        "raw_box_min": 0.0033688272815197706,
+        "raw_box_max": 0.9933435916900635,
+        "raw_nonfinite": 0,
+        "mapping_max_abs_error": 0.0,
+        "score_max_abs_error": 0.0,
+        "label_mismatch": 0,
+        "post_nonfinite": 0,
+        "inverted_boxes": 0,
+        "boxes_outside_image": 50065,
+        "boxes_total": 269700,
+        "high_confidence_boxes": 4780,
+        "high_confidence_boxes_outside_image": 53,
+        "high_confidence_max_overflow_pixels": 5.373311996459961,
+        "non_square_images": 135,
+        "boxes_outside_fraction": 0.18563218390804598,
+        "high_confidence_outside_fraction": 0.011087866108786612,
+        "forward_postprocess_ms_per_image": 11.75880155088929
+      }
+    },
+    "l": {
+      "active": {
+        "det_active_ship_class_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "det_active_ship_precision": 0.8967508890874372,
+        "det_active_ship_recall": 0.8732799848974284,
+        "det_active_ship_fdr": 0.10324911091256285,
+        "det_active_ship_f1": 0.8832836311015912,
+        "det_active_aircraft_class_ids": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "det_active_aircraft_precision": 0.9638225878774236,
+        "det_active_aircraft_recall": 0.9610799037456468,
+        "det_active_aircraft_fdr": 0.03617741212257628,
+        "det_active_aircraft_f1": 0.9615901725479444,
+        "det_active_overall_precision": 0.9302867384824304,
+        "det_active_overall_recall": 0.9171799443215376,
+        "det_active_overall_fdr": 0.06971326151756957,
+        "det_active_overall_f1": 0.9224369018247678,
+        "det_absent_class_ids": [],
+        "det_absent_class_fp": 0,
+        "det_active_group_names": [
+          "ship",
+          "aircraft"
+        ]
+      },
+      "clipped_active": {
+        "det_active_ship_class_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "det_active_ship_precision": 0.8967508890874372,
+        "det_active_ship_recall": 0.8732799848974284,
+        "det_active_ship_fdr": 0.10324911091256285,
+        "det_active_ship_f1": 0.8832836311015912,
+        "det_active_aircraft_class_ids": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "det_active_aircraft_precision": 0.9638225878774236,
+        "det_active_aircraft_recall": 0.9610799037456468,
+        "det_active_aircraft_fdr": 0.03617741212257628,
+        "det_active_aircraft_f1": 0.9615901725479444,
+        "det_active_overall_precision": 0.9302867384824304,
+        "det_active_overall_recall": 0.9171799443215376,
+        "det_active_overall_fdr": 0.06971326151756957,
+        "det_active_overall_f1": 0.9224369018247678,
+        "det_absent_class_ids": [],
+        "det_absent_class_fp": 0,
+        "det_active_group_names": [
+          "ship",
+          "aircraft"
+        ]
+      },
+      "clipped_delta": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "fdr": 0.0,
+        "f1": 0.0
+      },
+      "per_class": {
+        "HM": {
+          "tp": 6,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fdr": 0.0,
+          "f1": 1.0
+        },
+        "LQS": {
+          "tp": 11,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.9166666666666666,
+          "recall": 1.0,
+          "fdr": 0.08333333333333333,
+          "f1": 0.9565217391304348
+        },
+        "QHS": {
+          "tp": 87,
+          "fp": 19,
+          "fn": 34,
+          "precision": 0.8207547169811321,
+          "recall": 0.71900826446281,
+          "fdr": 0.1792452830188679,
+          "f1": 0.7665198237885462
+        },
+        "MS": {
+          "tp": 305,
+          "fp": 54,
+          "fn": 89,
+          "precision": 0.8495821727019499,
+          "recall": 0.7741116751269036,
+          "fdr": 0.15041782729805014,
+          "f1": 0.8100929614873837
+        },
+        "A1_SU-35": {
+          "tp": 272,
+          "fp": 38,
+          "fn": 7,
+          "precision": 0.8774193548387097,
+          "recall": 0.974910394265233,
+          "fdr": 0.12258064516129032,
+          "f1": 0.9235993208828523
+        },
+        "A2_C-130": {
+          "tp": 395,
+          "fp": 3,
+          "fn": 1,
+          "precision": 0.992462311557789,
+          "recall": 0.9974747474747475,
+          "fdr": 0.007537688442211055,
+          "f1": 0.9949622166246851
+        },
+        "A3_C-17": {
+          "tp": 237,
+          "fp": 3,
+          "fn": 5,
+          "precision": 0.9875,
+          "recall": 0.9793388429752066,
+          "fdr": 0.0125,
+          "f1": 0.9834024896265561
+        },
+        "A4_C-5": {
+          "tp": 95,
+          "fp": 2,
+          "fn": 2,
+          "precision": 0.979381443298969,
+          "recall": 0.979381443298969,
+          "fdr": 0.020618556701030927,
+          "f1": 0.979381443298969
+        },
+        "A5_F-16": {
+          "tp": 196,
+          "fp": 7,
+          "fn": 22,
+          "precision": 0.9655172413793104,
+          "recall": 0.8990825688073395,
+          "fdr": 0.034482758620689655,
+          "f1": 0.9311163895486937
+        },
+        "A6_TU-160": {
+          "tp": 68,
+          "fp": 1,
+          "fn": 2,
+          "precision": 0.9855072463768116,
+          "recall": 0.9714285714285714,
+          "fdr": 0.014492753623188406,
+          "f1": 0.9784172661870504
+        },
+        "A7_E-3": {
+          "tp": 96,
+          "fp": 1,
+          "fn": 10,
+          "precision": 0.9896907216494846,
+          "recall": 0.9056603773584906,
+          "fdr": 0.010309278350515464,
+          "f1": 0.9458128078817735
+        },
+        "A8_B-52": {
+          "tp": 194,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9897959183673469,
+          "fdr": 0.0,
+          "f1": 0.9948717948717948
+        },
+        "A9_P-3C": {
+          "tp": 223,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fdr": 0.0,
+          "f1": 1.0
+        },
+        "A10_B-1B": {
+          "tp": 187,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.9946808510638298,
+          "fdr": 0.0,
+          "f1": 0.9973333333333333
+        },
+        "A11_E-8": {
+          "tp": 54,
+          "fp": 13,
+          "fn": 1,
+          "precision": 0.8059701492537313,
+          "recall": 0.9818181818181818,
+          "fdr": 0.19402985074626866,
+          "f1": 0.8852459016393442
+        },
+        "A12_TU-22": {
+          "tp": 150,
+          "fp": 4,
+          "fn": 2,
+          "precision": 0.974025974025974,
+          "recall": 0.9868421052631579,
+          "fdr": 0.025974025974025976,
+          "f1": 0.9803921568627451
+        },
+        "A13_F-15": {
+          "tp": 322,
+          "fp": 11,
+          "fn": 7,
+          "precision": 0.9669669669669669,
+          "recall": 0.9787234042553191,
+          "fdr": 0.03303303303303303,
+          "f1": 0.972809667673716
+        },
+        "A14_KC-135": {
+          "tp": 320,
+          "fp": 1,
+          "fn": 9,
+          "precision": 0.9968847352024922,
+          "recall": 0.9726443768996961,
+          "fdr": 0.003115264797507788,
+          "f1": 0.9846153846153847
+        },
+        "A15_F-22": {
+          "tp": 119,
+          "fp": 14,
+          "fn": 18,
+          "precision": 0.8947368421052632,
+          "recall": 0.8686131386861314,
+          "fdr": 0.10526315789473684,
+          "f1": 0.8814814814814815
+        },
+        "A16_FA-18": {
+          "tp": 479,
+          "fp": 11,
+          "fn": 1,
+          "precision": 0.9775510204081632,
+          "recall": 0.9979166666666667,
+          "fdr": 0.022448979591836733,
+          "f1": 0.9876288659793814
+        },
+        "A17_TU-95": {
+          "tp": 282,
+          "fp": 0,
+          "fn": 9,
+          "precision": 1.0,
+          "recall": 0.9690721649484536,
+          "fdr": 0.0,
+          "f1": 0.9842931937172774
+        },
+        "A18_KC-10": {
+          "tp": 41,
+          "fp": 1,
+          "fn": 2,
+          "precision": 0.9761904761904762,
+          "recall": 0.9534883720930233,
+          "fdr": 0.023809523809523808,
+          "f1": 0.9647058823529412
+        },
+        "A19_SU-34": {
+          "tp": 203,
+          "fp": 18,
+          "fn": 18,
+          "precision": 0.918552036199095,
+          "recall": 0.918552036199095,
+          "fdr": 0.08144796380090498,
+          "f1": 0.918552036199095
+        },
+        "A20_SU-24": {
+          "tp": 166,
+          "fp": 2,
+          "fn": 18,
+          "precision": 0.9880952380952381,
+          "recall": 0.9021739130434783,
+          "fdr": 0.011904761904761904,
+          "f1": 0.9431818181818182
+        },
+        "FSC": {
+          "tp": 29,
+          "fp": 26,
+          "fn": 72,
+          "precision": 0.5272727272727272,
+          "recall": 0.2871287128712871,
+          "fdr": 0.4727272727272727,
+          "f1": 0.3717948717948718
+        }
+      },
+      "coordinate_audit": {
+        "raw_box_min": 0.00015141497715376318,
+        "raw_box_max": 0.9951871037483215,
+        "raw_nonfinite": 0,
+        "mapping_max_abs_error": 0.0,
+        "score_max_abs_error": 0.0,
+        "label_mismatch": 0,
+        "post_nonfinite": 0,
+        "inverted_boxes": 0,
+        "boxes_outside_image": 25034,
+        "boxes_total": 269700,
+        "high_confidence_boxes": 4767,
+        "high_confidence_boxes_outside_image": 61,
+        "high_confidence_max_overflow_pixels": 6.773903846740723,
+        "non_square_images": 135,
+        "boxes_outside_fraction": 0.09282165368928438,
+        "high_confidence_outside_fraction": 0.012796307950492972,
+        "forward_postprocess_ms_per_image": 8.820531493025905
+      }
+    },
+    "m": {
+      "active": {
+        "det_active_ship_class_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "det_active_ship_precision": 0.8724137931034484,
+        "det_active_ship_recall": 0.8481772035071529,
+        "det_active_ship_fdr": 0.12758620689655173,
+        "det_active_ship_f1": 0.8586761201609437,
+        "det_active_aircraft_class_ids": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "det_active_aircraft_precision": 0.9474220141515737,
+        "det_active_aircraft_recall": 0.9414333773284206,
+        "det_active_aircraft_fdr": 0.0525779858484262,
+        "det_active_aircraft_f1": 0.9439129003550477,
+        "det_active_overall_precision": 0.909917903627511,
+        "det_active_overall_recall": 0.8948052904177868,
+        "det_active_overall_fdr": 0.09008209637248896,
+        "det_active_overall_f1": 0.9012945102579957,
+        "det_absent_class_ids": [],
+        "det_absent_class_fp": 0,
+        "det_active_group_names": [
+          "ship",
+          "aircraft"
+        ]
+      },
+      "clipped_active": {
+        "det_active_ship_class_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "det_active_ship_precision": 0.8724137931034484,
+        "det_active_ship_recall": 0.8481772035071529,
+        "det_active_ship_fdr": 0.12758620689655173,
+        "det_active_ship_f1": 0.8586761201609437,
+        "det_active_aircraft_class_ids": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "det_active_aircraft_precision": 0.9474220141515737,
+        "det_active_aircraft_recall": 0.9414333773284206,
+        "det_active_aircraft_fdr": 0.0525779858484262,
+        "det_active_aircraft_f1": 0.9439129003550477,
+        "det_active_overall_precision": 0.909917903627511,
+        "det_active_overall_recall": 0.8948052904177868,
+        "det_active_overall_fdr": 0.09008209637248896,
+        "det_active_overall_f1": 0.9012945102579957,
+        "det_absent_class_ids": [],
+        "det_absent_class_fp": 0,
+        "det_active_group_names": [
+          "ship",
+          "aircraft"
+        ]
+      },
+      "clipped_delta": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "fdr": 0.0,
+        "f1": 0.0
+      },
+      "per_class": {
+        "HM": {
+          "tp": 6,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "fdr": 0.0,
+          "f1": 1.0
+        },
+        "LQS": {
+          "tp": 10,
+          "fp": 2,
+          "fn": 1,
+          "precision": 0.8333333333333334,
+          "recall": 0.9090909090909091,
+          "fdr": 0.16666666666666666,
+          "f1": 0.8695652173913043
+        },
+        "QHS": {
+          "tp": 88,
+          "fp": 22,
+          "fn": 33,
+          "precision": 0.8,
+          "recall": 0.7272727272727273,
+          "fdr": 0.2,
+          "f1": 0.761904761904762
+        },
+        "MS": {
+          "tp": 298,
+          "fp": 50,
+          "fn": 96,
+          "precision": 0.8563218390804598,
+          "recall": 0.7563451776649747,
+          "fdr": 0.14367816091954022,
+          "f1": 0.803234501347709
+        },
+        "A1_SU-35": {
+          "tp": 252,
+          "fp": 17,
+          "fn": 27,
+          "precision": 0.9368029739776952,
+          "recall": 0.9032258064516129,
+          "fdr": 0.06319702602230483,
+          "f1": 0.9197080291970803
+        },
+        "A2_C-130": {
+          "tp": 396,
+          "fp": 12,
+          "fn": 0,
+          "precision": 0.9705882352941176,
+          "recall": 1.0,
+          "fdr": 0.029411764705882353,
+          "f1": 0.9850746268656716
+        },
+        "A3_C-17": {
+          "tp": 241,
+          "fp": 4,
+          "fn": 1,
+          "precision": 0.9836734693877551,
+          "recall": 0.9958677685950413,
+          "fdr": 0.0163265306122449,
+          "f1": 0.9897330595482547
+        },
+        "A4_C-5": {
+          "tp": 95,
+          "fp": 4,
+          "fn": 2,
+          "precision": 0.9595959595959596,
+          "recall": 0.979381443298969,
+          "fdr": 0.04040404040404041,
+          "f1": 0.9693877551020409
+        },
+        "A5_F-16": {
+          "tp": 186,
+          "fp": 11,
+          "fn": 32,
+          "precision": 0.9441624365482234,
+          "recall": 0.8532110091743119,
+          "fdr": 0.05583756345177665,
+          "f1": 0.8963855421686747
+        },
+        "A6_TU-160": {
+          "tp": 67,
+          "fp": 2,
+          "fn": 3,
+          "precision": 0.9710144927536232,
+          "recall": 0.9571428571428572,
+          "fdr": 0.028985507246376812,
+          "f1": 0.9640287769784173
+        },
+        "A7_E-3": {
+          "tp": 91,
+          "fp": 3,
+          "fn": 15,
+          "precision": 0.9680851063829787,
+          "recall": 0.8584905660377359,
+          "fdr": 0.031914893617021274,
+          "f1": 0.91
+        },
+        "A8_B-52": {
+          "tp": 191,
+          "fp": 0,
+          "fn": 5,
+          "precision": 1.0,
+          "recall": 0.9744897959183674,
+          "fdr": 0.0,
+          "f1": 0.9870801033591732
+        },
+        "A9_P-3C": {
+          "tp": 215,
+          "fp": 2,
+          "fn": 8,
+          "precision": 0.9907834101382489,
+          "recall": 0.9641255605381166,
+          "fdr": 0.009216589861751152,
+          "f1": 0.9772727272727272
+        },
+        "A10_B-1B": {
+          "tp": 187,
+          "fp": 1,
+          "fn": 1,
+          "precision": 0.9946808510638298,
+          "recall": 0.9946808510638298,
+          "fdr": 0.005319148936170213,
+          "f1": 0.9946808510638298
+        },
+        "A11_E-8": {
+          "tp": 44,
+          "fp": 10,
+          "fn": 11,
+          "precision": 0.8148148148148148,
+          "recall": 0.8,
+          "fdr": 0.18518518518518517,
+          "f1": 0.8073394495412846
+        },
+        "A12_TU-22": {
+          "tp": 151,
+          "fp": 2,
+          "fn": 1,
+          "precision": 0.9869281045751634,
+          "recall": 0.993421052631579,
+          "fdr": 0.013071895424836602,
+          "f1": 0.9901639344262295
+        },
+        "A13_F-15": {
+          "tp": 317,
+          "fp": 27,
+          "fn": 12,
+          "precision": 0.9215116279069767,
+          "recall": 0.9635258358662614,
+          "fdr": 0.07848837209302326,
+          "f1": 0.9420505200594353
+        },
+        "A14_KC-135": {
+          "tp": 320,
+          "fp": 13,
+          "fn": 9,
+          "precision": 0.960960960960961,
+          "recall": 0.9726443768996961,
+          "fdr": 0.03903903903903904,
+          "f1": 0.9667673716012085
+        },
+        "A15_F-22": {
+          "tp": 115,
+          "fp": 22,
+          "fn": 22,
+          "precision": 0.8394160583941606,
+          "recall": 0.8394160583941606,
+          "fdr": 0.16058394160583941,
+          "f1": 0.8394160583941606
+        },
+        "A16_FA-18": {
+          "tp": 477,
+          "fp": 7,
+          "fn": 3,
+          "precision": 0.9855371900826446,
+          "recall": 0.99375,
+          "fdr": 0.014462809917355372,
+          "f1": 0.9896265560165977
+        },
+        "A17_TU-95": {
+          "tp": 285,
+          "fp": 6,
+          "fn": 6,
+          "precision": 0.979381443298969,
+          "recall": 0.979381443298969,
+          "fdr": 0.020618556701030927,
+          "f1": 0.979381443298969
+        },
+        "A18_KC-10": {
+          "tp": 41,
+          "fp": 5,
+          "fn": 2,
+          "precision": 0.8913043478260869,
+          "recall": 0.9534883720930233,
+          "fdr": 0.10869565217391304,
+          "f1": 0.9213483146067417
+        },
+        "A19_SU-34": {
+          "tp": 204,
+          "fp": 33,
+          "fn": 17,
+          "precision": 0.8607594936708861,
+          "recall": 0.9230769230769231,
+          "fdr": 0.13924050632911392,
+          "f1": 0.8908296943231442
+        },
+        "A20_SU-24": {
+          "tp": 171,
+          "fp": 2,
+          "fn": 13,
+          "precision": 0.9884393063583815,
+          "recall": 0.9293478260869565,
+          "fdr": 0.011560693641618497,
+          "f1": 0.957983193277311
+        },
+        "FSC": {
+          "tp": 34,
+          "fp": 24,
+          "fn": 67,
+          "precision": 0.5862068965517241,
+          "recall": 0.33663366336633666,
+          "fdr": 0.41379310344827586,
+          "f1": 0.4276729559748428
+        }
+      },
+      "coordinate_audit": {
+        "raw_box_min": 0.0003120191104244441,
+        "raw_box_max": 0.996112048625946,
+        "raw_nonfinite": 0,
+        "mapping_max_abs_error": 0.0,
+        "score_max_abs_error": 0.0,
+        "label_mismatch": 0,
+        "post_nonfinite": 0,
+        "inverted_boxes": 0,
+        "boxes_outside_image": 18400,
+        "boxes_total": 269700,
+        "high_confidence_boxes": 4763,
+        "high_confidence_boxes_outside_image": 53,
+        "high_confidence_max_overflow_pixels": 4.2024359703063965,
+        "non_square_images": 135,
+        "boxes_outside_fraction": 0.0682239525398591,
+        "high_confidence_outside_fraction": 0.011127440688641613,
+        "forward_postprocess_ms_per_image": 7.7590747589806925
+      }
+    }
+  }
+}

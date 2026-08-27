@@ -8,8 +8,9 @@
 # ============================================================
 # 用法:
 #   python tools/rtdetr_predict.py \
-#       -c configs/rtdetrv2/sa_competition25/stage_c_oracle_experts.yml \
-#       -r path/to/best.pth \
+#       -c configs/deploy/xml_saiti.yml \
+#       -r weights/XML_saiti.pth \
+#       --expert l \
 #       --im-dir /path/to/bin_1_2_3/val/images \
 #       --out-dir ./predictions/txt \
 #       --device cuda:0
@@ -35,7 +36,10 @@ from src.core import YAMLConfig
 # ============================================================
 
 
-def load_model(config_path, checkpoint_path, device='cuda:0'):
+ROUTES = ('x', 'l', 'm')
+
+
+def load_model(config_path, checkpoint_path, expert, device='cuda:0'):
     """加载 RT-DETR 模型"""
     cfg = YAMLConfig(config_path, resume=checkpoint_path)
 
@@ -45,7 +49,9 @@ def load_model(config_path, checkpoint_path, device='cuda:0'):
     else:
         state = checkpoint['model']
 
-    cfg.model.load_state_dict(state)
+    cfg.model.load_state_dict(state, strict=True)
+    cfg.model.fixed_expert = expert
+    cfg.model.fixed_route_id = ROUTES.index(expert)
     model = cfg.model.deploy().to(device)
     postprocessor = cfg.postprocessor.deploy().to(device)
     model.eval()
@@ -72,6 +78,8 @@ def predict_single_image(model, postprocessor, image, device, infer_size=640):
     boxes = boxes[0].cpu()
     labels = labels[0].cpu()
     scores = scores[0].cpu()
+    boxes[:, 0::2].clamp_(0, w)
+    boxes[:, 1::2].clamp_(0, h)
     scale = torch.tensor([w, h, w, h], dtype=boxes.dtype)
     boxes = boxes / scale
     x1, y1, x2, y2 = boxes.unbind(-1)
@@ -89,6 +97,8 @@ def main():
                         help='模型权重文件路径 (.pth)')
     parser.add_argument('-d', '--device', type=str, default='cuda:0',
                         help='运行设备 (cuda:0 / cpu)')
+    parser.add_argument('--expert', choices=ROUTES, required=True,
+                        help='强制使用 X/L/M 专家；部署不调用 router')
 
     parser.add_argument('--im-dir', type=str, required=True,
                         help='待推理图片文件夹')
@@ -110,7 +120,8 @@ def main():
     # 加载模型
     device = args.device if torch.cuda.is_available() else 'cpu'
     print(f"[INFO] Using device: {device}")
-    model, postprocessor = load_model(args.config, args.resume, device)
+    model, postprocessor = load_model(
+        args.config, args.resume, args.expert, device)
     print(f"[INFO] Model loaded from: {args.resume}")
 
     # 验证集按 bin1/bin2/bin3 分目录；递归扫描并保留相对路径。

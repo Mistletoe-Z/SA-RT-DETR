@@ -22,7 +22,7 @@ class ASAMSoft(nn.Module):
 
 
 class DGFUMSoft(nn.Module):
-    """Update semantic nodes and project them back with soft assignments."""
+    """Update route nodes and project them back with soft assignments."""
 
     def __init__(self, in_channels, num_routes, gamma=1.0, eps=1e-6):
         super().__init__()

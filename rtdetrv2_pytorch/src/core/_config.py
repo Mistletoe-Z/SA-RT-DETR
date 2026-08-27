@@ -77,7 +77,6 @@ class BaseConfig(object):
         self.selection_global_fdr_tolerance :float = 0.005
         self.selection_plane_recall_tolerance :float = 0.002
         self.selection_plane_fdr_tolerance :float = 0.002
-        self.semantic_focus_class_ids :list = [7, 21, 22, 29]
         self.detection_class_names :list = None
         self.competition_groups :dict = None
         self.selection_competition_groups :dict = None
@@ -301,4 +300,3 @@ class BaseConfig(object):
             if not k.startswith('_'):
                 s +=  f'{k}: {v}\n'
         return s 
-
