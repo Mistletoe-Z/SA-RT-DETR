@@ -1,0 +1,23 @@
+__include__: ['./train_l_union_bin123.yml']
+
+output_dir: ./output/competition25_expert_parallel/l_bin123_buchong_from_xlm_best_20260827
+tuning: /mnt/disk/tzb/merge_artifacts/xlm_experts_20260827/XLM_merged_best_nosemantic.pth
+epoches: 80
+checkpoint_freq: 10
+
+SAExpertAdaptRTDETR:
+  fixed_expert: l
+  l_decoder:
+    eval_idx: 5
+
+train_dataloader:
+  dataset:
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin1_2_3_buchong/train/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin1_2_3_buchong/sa_annotations/instances_train.json
+  sampler:
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin1_2_3_buchong/sa_annotations/instances_train.json
+
+val_dataloader:
+  dataset:
+    img_folder: ${SA_COMPETITION_DATA_ROOT}/bin1_2_3_buchong/val/images
+    ann_file: ${SA_COMPETITION_DATA_ROOT}/bin1_2_3_buchong/annotations/instances_val.json
